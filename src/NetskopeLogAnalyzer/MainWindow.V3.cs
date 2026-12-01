@@ -327,68 +327,7 @@ public partial class MainWindow
 
     // ================================================================= Dispositivo
 
-    private void RenderDevice()
-    {
-        var r = _result!;
-        var p = DevicePanel;
-        p.Children.Clear();
-        p.Children.Add(T("Dispositivo e Wi-Fi", 24, FontWeights.Bold));
-        p.Children.Add(Sub("Baseline de consumo da máquina (CPU, memória, disco, bateria e Wi-Fi) com picos, percentis e tempo acima dos limites. Faixas coloridas nos gráficos marcam os incidentes."));
-        if (!r.HasTelemetry)
-        {
-            p.Children.Add(Notice("O pacote de logs não traz séries contínuas de CPU, memória, disco e Wi-Fi: os dados abaixo são fotos do momento em que o usuário salvou os logs. Os sinais de desempenho ao longo do tempo (atrasos, suspensões, travamentos) estão na aba Desempenho.", AmberText, AmberBg));
-        }
-
-        var info = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["Dispositivo"] = r.Facts.Host, ["Sistema"] = r.Facts.OsName ?? r.Facts.Os, ["Modelo"] = r.Facts.Model, ["Netskope Client"] = r.Facts.Version,
-        };
-        foreach (var kv in r.Device) info.TryAdd(kv.Key, kv.Value);
-        p.Children.Add(Table(new[] { "Item", "Valor" }, info.Where(kv => !string.IsNullOrWhiteSpace(kv.Value)).Select(kv => new[] { kv.Key, kv.Value! }), new double[] { 220, 0 }));
-
-        void Chart(string title, string? sub, params string[] keys) { var s = SeriesStarting(keys).ToList(); if (s.Count > 0) p.Children.Add(ChartBlock(title, s, sub)); }
-        Chart("CPU", "CPU total e o processo mais pesado em cada amostra.", "cpu", "procs.top_cpu");
-        Chart("Memória em uso", null, "mem.used", "mem.commit");
-        Chart("Memória disponível", null, "mem.avail");
-        Chart("Disco", null, "disk.used");
-        Chart("Disco livre", null, "disk.free");
-        Chart("Wi-Fi: sinal", "Qualidade do sinal (%). Abaixo de 60% começa a degradar; abaixo de 40% é crítico.", "wifi.signal");
-        Chart("Wi-Fi: RSSI", "Potência recebida (dBm). Bom acima de −67 dBm; crítico abaixo de −80 dBm.", "wifi.rssi");
-        Chart("Wi-Fi: taxa de conexão", null, "wifi.rx", "wifi.tx");
-        Chart("Bateria", null, "battery");
-
-        var wifiSnap = r.Snapshots.Where(s => s.Wifi != null).OrderByDescending(s => s.Time).FirstOrDefault();
-        if (wifiSnap?.Wifi is WifiInfo w)
-        {
-            p.Children.Add(H2("Conexão Wi-Fi"));
-            var roam = r.Events.Count(e => e.Label.StartsWith("Roaming", StringComparison.Ordinal));
-            var drops = r.Events.Count(e => e.Label == "Wi-Fi desconectado");
-            p.Children.Add(Table(new[] { "SSID", "BSSID (AP)", "Banda", "Canal", "Rádio", "Sinal", "RSSI", "Recepção", "Transmissão", "Quedas", "Trocas de AP" },
-                new[] { new[] { w.Ssid ?? "—", w.Bssid ?? "—", w.Band ?? "—", w.Channel ?? "—", w.Radio ?? "—", w.SignalPct is double s ? $"{s:0}%" : "—", w.RssiDbm is double d ? $"{d:0} dBm" : "—", w.RxMbps is double rx ? $"{rx:0} Mbps" : "—", w.TxMbps is double tx ? $"{tx:0} Mbps" : "—", drops.ToString(CultureInfo.InvariantCulture), roam.ToString(CultureInfo.InvariantCulture) } }));
-            p.Children.Add(Sub($"Fonte: {wifiSnap.Source}{(wifiSnap.Time is DateTime wt ? " em " + Tm(wt) : "")}."));
-        }
-
-        foreach (var snap in r.Snapshots.Where(s => s.Processes.Count > 0).Take(3))
-        {
-            p.Children.Add(H2("Processos — " + snap.Source));
-            p.Children.Add(Sub(snap.Source.Contains("coletor", StringComparison.OrdinalIgnoreCase) ? "Média de CPU e pico de memória dos maiores consumidores durante a coleta." : $"Foto instantânea{(snap.Time is DateTime t ? " de " + Tm(t) : "")}. CPU do ps é a média desde o início de cada processo."));
-            p.Children.Add(Table(new[] { "Processo", "CPU %", "Memória (MB)", "% memória", "Instâncias" },
-                snap.Processes.OrderByDescending(x => x.CpuPct).ThenByDescending(x => x.MemMb).Take(15)
-                    .Select(x => new[] { x.Name, N(x.CpuPct), N(x.MemMb, "0"), x.MemPct > 0 ? N(x.MemPct) : "—", x.Instances.ToString(CultureInfo.InvariantCulture) }),
-                new double[] { 0, 90, 120, 100, 100 }));
-            if (snap.MemTotalMb is double mt) p.Children.Add(Sub($"Memória total: {mt:N0} MB" + (snap.MemAvailMb is double ma ? $" · disponível: {ma:N0} MB ({100 * ma / mt:0}%)" : "")));
-        }
-        var disks = r.Snapshots.SelectMany(s => s.Disks).ToList();
-        if (disks.Count > 0)
-        {
-            p.Children.Add(H2("Discos (foto instantânea)"));
-            p.Children.Add(Table(new[] { "Ponto de montagem", "Tamanho", "Em uso" }, disks.Select(d => new[] { d.Mount, d.TotalGb is double g ? $"{g:0.#} GB" : "—", $"{d.UsedPct:0}%" }), new double[] { 0, 120, 100 }));
-        }
-        p.Children.Add(H2("Baseline"));
-        p.Children.Add(BaselineTable(MetricCatalog.Device, MetricCatalog.Wifi));
-        p.Children.Add(H2("Anomalias"));
-        p.Children.Add(AnomalyList(MetricCatalog.Device, MetricCatalog.Wifi));
-    }
+    private void RenderDevice() => RenderDeviceV5();
 
     // ================================================================= Rede
 

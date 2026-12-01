@@ -56,6 +56,13 @@ public static class Report
             }
             sb.AppendLine();
         }
+        if (r.Software.Count > 0)
+        {
+            sb.AppendLine("## Software relevante na máquina");
+            foreach (var g in r.Software.GroupBy(s => s.Category))
+                sb.AppendLine($"- {g.Key}: " + string.Join("; ", g.Select(s => s.Name + (s.CpuSharePct is double c && c >= 5 ? $" ({c:0}% da CPU desde o boot)" : ""))));
+            sb.AppendLine();
+        }
         if (r.History is { } h)
         {
             sb.AppendLine($"## Comparado com o pacote anterior desta máquina ({Time(h.Previous.End)}, analisado em {h.Previous.AnalyzedAt:dd/MM/yyyy HH:mm})");

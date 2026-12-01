@@ -183,7 +183,6 @@ public partial class MainWindow : Window
         RenderIncidents();
         RenderExperience();
         RenderDevice();
-        DeviceResources();
         RenderNetwork();
         RenderApps();
         RenderPerformance();

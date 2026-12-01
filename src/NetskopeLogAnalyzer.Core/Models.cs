@@ -141,6 +141,8 @@ public sealed class AnalysisResult
     public List<IdentityItem> Identity { get; } = new();
     /// <summary>Comparação com a análise anterior da mesma máquina (histórico local), quando houver.</summary>
     public HistoryComparison? History { get; set; }
+    /// <summary>Software relevante em execução (EDR, VPNs, contêineres, gestão, acesso remoto, colaboração, navegadores).</summary>
+    public List<DetectedSoftware> Software { get; } = new();
 
     // ---- v3.1: visão de TAC
     public List<ConfigItem> Config { get; } = new();

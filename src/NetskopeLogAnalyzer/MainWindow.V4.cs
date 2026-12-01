@@ -203,19 +203,4 @@ public partial class MainWindow
         foreach (var s in d.Samples.Take(8)) sp.Children.Add(T(SafeText.Printable(s), 12, fg: Mute, margin: new Thickness(0, 1, 0, 1)));
         return new Border { Background = Theme.Surface, BorderBrush = LineBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 12, 16, 14), Margin = new Thickness(0, 10, 0, 0), Child = sp };
     }
-
-    // ================================================================= Dispositivo: baseline de recursos
-
-    private void DeviceResources()
-    {
-        var rows = _result!.Performance.Where(m => m.Group == TacInsights.ResourceGroup).ToList();
-        if (rows.Count == 0) return;
-        var idx = Math.Min(2, DevicePanel.Children.Count);
-        var sp = new StackPanel();
-        sp.Children.Add(H2("Baseline de recursos (foto do pacote)", new Thickness(0, 8, 0, 4)));
-        sp.Children.Add(Sub("Calculado a partir da lista de processos e da memória registradas no pacote: CPU média desde o boot, quem consumiu mais CPU, memória em uso, discos, processos e navegadores. Compare com a referência ao lado."));
-        sp.Children.Add(Table(new[] { "Recurso", "Valor", "Referência", "Situação", "O que indica" },
-            rows.Select(m => new[] { m.Name, m.Value, m.Reference, m.Status, m.Meaning }), new double[] { 220, 300, 130, 85, 0 }));
-        DevicePanel.Children.Insert(idx, sp);
-    }
 }
