@@ -69,6 +69,8 @@ public static class SoftwareCatalog
         E(Browsers, "Brave", "brave|brave-browser", "Navegador."),
     };
 
+    public static int Order(string category) => Array.IndexOf(new[] { Security, Vpn, Containers, Management, RemoteAccess, Collab, Browsers }, category) is var i && i >= 0 ? i : 99;
+
     public static void Detect(AnalysisResult r)
     {
         r.Software.Clear();
@@ -87,5 +89,7 @@ public static class SoftwareCatalog
                 g.Sum(x => x.P.Instances), g.Sum(x => x.P.MemMb),
                 totalCpu > 0 && cpu > 0 ? 100 * cpu / totalCpu : null, e.Note));
         }
+        var sorted = r.Software.OrderBy(s => Order(s.Category)).ThenByDescending(s => s.CpuSharePct ?? 0).ToList();
+        r.Software.Clear(); r.Software.AddRange(sorted);
     }
 }

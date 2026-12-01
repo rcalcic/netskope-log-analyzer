@@ -107,7 +107,7 @@ public partial class MainWindow
             p.Children.Add(H2("Software que convive com o Netskope"));
             p.Children.Add(Sub("Reconhecido pela lista de processos do pacote. Agentes de segurança, outras VPNs e contêineres são as causas mais comuns de conflito com o Netskope Client."));
             p.Children.Add(Table(new[] { "Tipo", "Software", "Processos", "Memória", "CPU desde o boot", "O que considerar" },
-                r.Software.OrderBy(sw => CategoryOrder(sw.Category)).Select(sw => new[]
+                r.Software.Select(sw => new[]
                 {
                     sw.Category, sw.Name, sw.Processes + (sw.Instances > 1 ? $" ({sw.Instances})" : ""),
                     sw.MemMb >= 1024 ? $"{sw.MemMb / 1024:0.0} GB" : sw.MemMb > 0 ? $"{sw.MemMb:0} MB" : "—",
@@ -121,12 +121,6 @@ public partial class MainWindow
         if (r.HasTelemetry)
             p.Children.Add(Sub("Há telemetria contínua (JSONL) neste pacote: as séries de CPU, memória e Wi-Fi entram no Experience Score, na aba Experiência e desempenho."));
     }
-
-    private static int CategoryOrder(string c) => c switch
-    {
-        SoftwareCatalog.Security => 0, SoftwareCatalog.Vpn => 1, SoftwareCatalog.Containers => 2, SoftwareCatalog.Management => 3,
-        SoftwareCatalog.RemoteAccess => 4, SoftwareCatalog.Collab => 5, _ => 6,
-    };
 
     private static string FirstSentences(string text, int n)
     {

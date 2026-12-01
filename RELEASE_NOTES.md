@@ -1,33 +1,12 @@
-**Netskope Log Analyzer 4.2.2 — análise calibrada com pacotes reais**
+**Netskope Log Analyzer 4.3.0 — aba Dispositivo repaginada**
 
-4.2.2: corrige no tema escuro os títulos, os cabeçalhos de tabela e as listas de seleção das abas Pacote e Explorador.
+A aba **Dispositivo** agora mostra só o que o pacote revela de fato sobre a máquina. Saíram os gráficos, o baseline e as anomalias de CPU, memória, disco e Wi-Fi: o pacote de logs não mede isso de forma contínua.
 
-Esta versão foi ajustada com 14 pacotes reais de clientes Linux (Ubuntu), coletados entre outubro e novembro, e com as investigações feitas sobre eles.
-
-**Atual × histórico**
-- O pacote traz semanas de log. Agora o que só aconteceu mais de 24 h antes da coleta (ou longe do horário informado no relato) aparece com a etiqueta **histórico** e não entra no resultado. Filtro próprio no Diagnóstico.
-- A janela é configurável em *Configurações › Análise* (12 h, 24 h, 3 dias ou 7 dias).
-
-**Histórico da máquina**
-- Cada análise guarda um resumo local (máquina, usuário, versão, problemas — nunca as linhas de log).
-- Ao abrir um pacote de uma máquina já analisada, o Resumo mostra **o que é novo, o que sumiu e o que continua**, além de troca de versão e de Experience Score.
-- Vários pacotes da mesma máquina abertos juntos não contam mais em dobro: arquivos e linhas repetidos são lidos uma vez só.
-
-**Diagnósticos novos (vistos nos logs reais)**
-- **CA do Netskope fora do repositório de certificados do Linux**: explica por que curl, git, npm, pip, Docker, Java e aplicativos em Go falham em sites inspecionados, com os comandos para Ubuntu/Debian e Fedora/RHEL e as variáveis de ambiente.
-- **Fila do filtro de tráfego cheia — pacotes descartados**, com os minutos das rajadas.
-- **Consultas DNS que não chegaram ao servidor DNS da rede**, com o servidor afetado.
-- **Túnel DTLS (UDP) não estabelecido** — o cliente cai para TLS (TCP), pior para chamadas.
-- Erros HTTP do tenant agora mostram **qual requisição** foi recusada (ex.: “NPA-gslb pop info: HTTP 403”). As recusas do canal de notificações da interface, que se repetem a cada poucos segundos, viram ruído e não inflam mais o resultado.
-- Mais mensagens internas reconhecidas como ruído; falhas de configuração e de GSLB que ficavam sem classificação agora entram nos itens certos.
-
-**Correções**
-- Tenant identificado pelo `nsconfig.json`: não confunde mais o nome do POP (ex.: `sao1`) com o tenant.
-- Latência por POP sem séries soltas por IP de nó: os IPs viram o nome do POP.
-
-**Interface mais enxuta**
-- Abas consolidadas: *Experiência e desempenho* (antes duas abas) e *Pacote* (arquivos, cobertura, lacunas e mensagens não classificadas).
-- **Configurações** reorganizadas: Aparência, Análise, Histórico (apagar, abrir a pasta de dados) e Atualizações (verificar agora, atualizar dali mesmo, ver novidades).
-- As **novidades** de uma versão abrem dentro do app, sem navegador; depois de atualizar, o app mostra o que mudou uma vez.
+- **Pontos de atenção na máquina**: só o que foi identificado nos logs ou na foto do pacote — consumo alto de CPU ou memória, processo dominante, disco cheio, máquina sem reiniciar há muito tempo, serviço do Netskope atrasado por máquina sobrecarregada, fila de pacotes cheia, VPN concorrente, interfaces órfãs, redes sobrepostas e CA fora do repositório do sistema. Cada item leva direto ao “como resolver” no Diagnóstico. Sem nada disso, a aba diz que a máquina está normal.
+- **Máquina** e **Netskope Client nesta máquina**: hostname, fabricante, modelo, série, sistema, disco criptografado, tenant, versão, data de instalação, IDs e configuração.
+- **Recursos na hora da coleta**: tempo ligado, núcleos, CPU média desde o boot, quem mais usou CPU, memória e discos, com referência e situação.
+- **Processos que mais pesam**: fatia de todo o tempo de CPU desde o boot e memória de cada processo.
+- **Software que convive com o Netskope**, reconhecido pela lista de processos: EDR/antivírus (CrowdStrike, Defender, SentinelOne, Sophos…), outras VPNs/ZTNA (FortiClient, AnyConnect, GlobalProtect, Zscaler, WARP, WireGuard, Tailscale…), contêineres e VMs (Docker, Podman, VirtualBox, VMware, KVM), gestão de TI e domínio (SSSD, GLPI, FusionInventory, Intune, Landscape), acesso remoto (xrdp, AnyDesk, TeamViewer, VNC), chamadas (Teams, Zoom, Slack) e navegadores — com memória, fatia de CPU desde o boot e o que considerar em cada um.
+- O relatório ganhou a seção “Software relevante na máquina”.
 
 **Os executáveis não têm assinatura digital.** Libere pelos hashes abaixo — veja [docs/LIBERACAO-TI.md](https://github.com/rcalcic/netskope-log-analyzer/blob/main/docs/LIBERACAO-TI.md).
