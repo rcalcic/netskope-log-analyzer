@@ -167,6 +167,12 @@ public sealed class AnalysisResult
     /// <summary>Processos com certificado fixo (ficam fora da inspeção).</summary>
     public List<string> CertPinnedApps { get; } = new();
 
+    // ---- v4.4: política do Private Access e configuração completa
+    /// <summary>Aplicações privadas, regras e atualizações de política do Private Access que o cliente recebeu.</summary>
+    public NpaPolicyInfo NpaPolicy { get; set; } = new();
+    /// <summary>Todos os arquivos de configuração do pacote, chave a chave (segredos mascarados).</summary>
+    public List<ConfigFile> ConfigFiles { get; } = new();
+
     public MetricSeries GetOrAddSeries(string key, Func<MetricSeries> create)
     {
         if (!Series.TryGetValue(key, out var s)) { s = create(); Series[key] = s; }

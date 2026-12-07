@@ -25,6 +25,8 @@ src/NetskopeLogAnalyzer.Core/   motor de análise (net8.0, sem WPF) — tudo tes
   Focus.cs           sintomas relatados pelo usuário, site/horário, recência (atual × histórico)
   Identity.cs        usuário e máquina (e-mail, login, hostname, série, IDs, interfaces)
   Software.cs        software reconhecido pela lista de processos (EDR, VPNs, Docker, gestão, acesso remoto…)
+  NpaPolicy.cs       política do Private Access recebida (SRP no npadebuglog + JSON): aplicações, regras, atualizações, destinos consultados
+  ConfigDump.cs      todos os arquivos de configuração do pacote chave a chave (segredos mascarados)
   History.cs         histórico local das análises e comparação com o pacote anterior da mesma máquina
   Report.cs          relatório Markdown (também é a saída do CLI)
   InputLimits.cs     limites de entrada, timeout global de regex, SafeText (saneamento)

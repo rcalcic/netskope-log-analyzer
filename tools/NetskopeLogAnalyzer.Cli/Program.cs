@@ -43,4 +43,8 @@ foreach (var f in r.Findings.Where(f => f.Severity == Severity.Noise)) Console.W
 foreach (var g in r.DataGaps) Console.WriteLine($"  - lacuna: {g}");
 foreach (var u in r.Unclassified.OrderByDescending(u => u.Count).Take(40)) Console.WriteLine($"  - não classificado [{u.Level}] {u.Count}x: {u.Key}");
 foreach (var c in r.Config) Console.WriteLine($"  - cfg {c.Section} › {c.Item} = {c.Value}{(c.Attention ? " [!]" : "")}");
+var np = r.NpaPolicy;
+Console.WriteLine($"- política NPA: {np.Apps.Count} app(s), {np.Rules.Count} regra(s), {np.Pulls.Count} atualização(ões), {np.Lookups.Count} destino(s) consultado(s), {np.Other.Count} padrão(ões) não interpretado(s)");
+foreach (var o in np.Other.Take(40)) Console.WriteLine($"  - npa não interpretada {o.Count}x: {o.Sample}");
+Console.WriteLine($"- arquivos de configuração: {string.Join(", ", r.ConfigFiles.Select(f => $"{f.Name} ({(f.Error ?? f.Entries.Count + " chaves")})"))}");
 return 0;

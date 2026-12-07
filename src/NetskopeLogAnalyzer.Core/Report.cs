@@ -131,6 +131,7 @@ public static class Report
             foreach (var c in cfg) sb.AppendLine($"- {c.Section} › {c.Item}: **{c.Value}** — {c.Meaning}");
             sb.AppendLine();
         }
+        NpaPolicySection(sb, r);
         if (r.Coverage.Count > 0)
         {
             sb.AppendLine("## Cobertura dos logs");
@@ -195,7 +196,79 @@ public static class Report
         {
             sb.AppendLine("## Linha do tempo (eventos)");
             foreach (var e in r.Events) sb.AppendLine($"- {Time(e.Time)} {e.Label}{(e.Detail.Length > 0 ? " (" + e.Detail + ")" : "")}");
+            sb.AppendLine();
         }
+        ConfigFilesSection(sb, r);
         return sb.ToString();
+    }
+
+    /// <summary>Célula de tabela Markdown: sem quebra de linha nem barra vertical.</summary>
+    private static string Cell(string? s) => string.IsNullOrEmpty(s) ? "—" : s.Replace("|", "\\|", StringComparison.Ordinal).Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal);
+
+    private static void NpaPolicySection(System.Text.StringBuilder sb, AnalysisResult r)
+    {
+        var p = r.NpaPolicy;
+        if (p.IsEmpty) return;
+        sb.AppendLine("## Política do Private Access recebida");
+        var ok = p.Pulls.Count(x => x.Status == 1);
+        sb.AppendLine($"{p.Apps.Count} aplicação(ões) privada(s), {p.Rules.Count} regra(s)" +
+                      (p.Pulls.Count > 0 ? $", {p.Pulls.Count} atualização(ões) da política ({ok} com sucesso; última {Time(p.Pulls[^1].Time)}, status {p.Pulls[^1].Status})" : "") +
+                      (p.LastUpdate is DateTime lu ? $". Última leva de definições: {Time(lu)}" : "") + ".");
+        sb.AppendLine();
+        if (p.Rules.Count > 0)
+        {
+            sb.AppendLine("### Regras");
+            sb.AppendLine("| Regra | Destino | Protocolos/portas | Ação | Visto por último | Situação |");
+            sb.AppendLine("|---|---|---|---|---|---|");
+            foreach (var x in p.Rules) sb.AppendLine($"| {Cell(x.Name)} | {Cell(x.Host)} | {Cell(x.PortsText)} | {Cell(x.ActionText)} | {Time(x.Last)} | {(x.Current ? "atual" : "antiga")} |");
+            sb.AppendLine();
+        }
+        if (p.Apps.Count > 0)
+        {
+            sb.AppendLine("### Aplicações privadas");
+            sb.AppendLine("| Aplicação / destino | Protocolos/portas | Origem | Visto por último | Situação |");
+            sb.AppendLine("|---|---|---|---|---|");
+            foreach (var a in p.Apps) sb.AppendLine($"| {Cell(a.Name is { Length: > 0 } n ? n + " — " + a.Host : a.Host)} | {Cell(a.PortsText)} | {Cell(a.Source)} | {(a.Last is DateTime l ? Time(l) : "—")} | {(a.Current ? "atual" : "antiga")} |");
+            sb.AppendLine();
+        }
+        if (p.Lookups.Count > 0)
+        {
+            sb.AppendLine("### Destinos consultados na política");
+            sb.AppendLine("| Destino | Protocolo/porta | Vezes | Último | Aplicação que cobre |");
+            sb.AppendLine("|---|---|---|---|---|");
+            foreach (var l in p.Lookups.Take(300)) sb.AppendLine($"| {Cell(l.Host)} | {l.Proto} {l.Port} | {l.Count} | {Time(l.Last)} | {Cell(l.MatchedApp ?? "nenhuma conhecida")} |");
+            sb.AppendLine();
+        }
+        if (p.TunnelDns.Count > 0)
+        {
+            sb.AppendLine("Nomes resolvidos pelo túnel: " + string.Join(", ", p.TunnelDns.OrderByDescending(k => k.Value).Take(100).Select(k => $"{k.Key} ({k.Value})")));
+            sb.AppendLine();
+        }
+        if (p.Other.Count > 0)
+        {
+            sb.AppendLine("### Outras linhas de política (formato não interpretado)");
+            sb.AppendLine("```");
+            foreach (var o in p.Other.Take(60)) sb.AppendLine($"{o.Count}x (último {Time(o.Last)}): {o.Sample}");
+            sb.AppendLine("```");
+            sb.AppendLine();
+        }
+    }
+
+    private static void ConfigFilesSection(System.Text.StringBuilder sb, AnalysisResult r)
+    {
+        if (r.ConfigFiles.Count == 0) return;
+        sb.AppendLine("## Anexo: configuração completa do pacote");
+        sb.AppendLine("Todas as chaves dos arquivos de configuração. Tokens, chaves e certificados aparecem mascarados.");
+        sb.AppendLine();
+        foreach (var f in r.ConfigFiles)
+        {
+            sb.AppendLine($"### {f.Name}" + (f.Purpose.Length > 0 ? " — " + f.Purpose : ""));
+            if (f.Error != null) { sb.AppendLine("Arquivo " + f.Error + "."); sb.AppendLine(); continue; }
+            sb.AppendLine("| Chave | Valor |");
+            sb.AppendLine("|---|---|");
+            foreach (var e in f.Entries) sb.AppendLine($"| `{e.Key.Replace("`", "'", StringComparison.Ordinal)}` | {Cell(e.Value)} |");
+            if (f.Truncated) sb.AppendLine($"| … | arquivo com mais de {ConfigDump.MaxEntriesPerFile:N0} chaves; o restante foi omitido |");
+            sb.AppendLine();
+        }
     }
 }

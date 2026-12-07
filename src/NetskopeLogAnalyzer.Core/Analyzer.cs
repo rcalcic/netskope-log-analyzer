@@ -89,6 +89,8 @@ public sealed class Analyzer
     private readonly Dictionary<string, string> _texts = new(StringComparer.OrdinalIgnoreCase);
     private TacInsights? _tac;
     private readonly IdentityCollector _id = new();
+    private readonly NpaPolicyCollector _npaPolicy = new();
+    private readonly Dictionary<string, string> _jsonErrors = new(StringComparer.OrdinalIgnoreCase);
 
     // ------------------------------------------------------------------ entrada
 
@@ -228,6 +230,7 @@ public sealed class Analyzer
                 }
 
                 if (Regex.IsMatch(baseName, @"\.(json|conf|bak)$", RegexOptions.IgnoreCase)) ParseJson(baseName, text);
+                if (NpaPolicyCollector.IsNpaLog(baseName)) _npaPolicy.OnFile(text);
                 if (baseName.Equals("install.log", StringComparison.OrdinalIgnoreCase)) ParseInstall(text);
                 if (Regex.IsMatch(baseName, "network-state|ipconfig|netstat", RegexOptions.IgnoreCase)) ParseNetworkState(text, baseName);
                 if (Regex.IsMatch(baseName, @"network-state|ipconfig|netstat|nmcli|resolv|route|ifconfig|ip[-_]?addr|scutil|ps[-_]?aux|process|appinfo", RegexOptions.IgnoreCase) && text.Length < 20_000_000) _texts[baseName] = text;
@@ -273,6 +276,12 @@ public sealed class Analyzer
         Guard("análises de suporte", _tac.Run);
         Guard("identificação do usuário e da máquina", () => _id.Finish(_r, _json));
         Guard("software da máquina", () => SoftwareCatalog.Detect(_r));
+        Guard("política do Private Access", () =>
+        {
+            foreach (var (name, root) in _json) _npaPolicy.OnJson(name, root);
+            _r.NpaPolicy = _npaPolicy.Finish();
+        });
+        Guard("configuração completa", () => ConfigDump.Build(_r, _json, _jsonErrors));
         foreach (var f in _r.Findings)
         {
             f.Steps.AddRange(KnowledgeBase.BuildSteps(f, _r.DetectedOs, _r.Facts.TenantHost));
@@ -584,7 +593,11 @@ public sealed class Analyzer
             using var doc = JsonDocument.Parse(text, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
             _json[baseName] = doc.RootElement.Clone();
         }
-        catch (JsonException) { }
+        catch (JsonException ex)
+        {
+            // .conf/.bak que não são JSON não são erro; um .json inválido é avisado na lista de configurações
+            if (baseName.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) _jsonErrors[baseName] = "não é um JSON válido (" + ex.Message.Split('.')[0] + ")";
+        }
     }
 
     private void ParseInstall(string t)
