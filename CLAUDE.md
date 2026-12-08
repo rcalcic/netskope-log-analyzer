@@ -25,12 +25,13 @@ src/NetskopeLogAnalyzer.Core/   motor de análise (net8.0, sem WPF) — tudo tes
   Focus.cs           sintomas relatados pelo usuário, site/horário, recência (atual × histórico)
   Identity.cs        usuário e máquina (e-mail, login, hostname, série, IDs, interfaces)
   Software.cs        software reconhecido pela lista de processos (EDR, VPNs, Docker, gestão, acesso remoto…)
-  NpaPolicy.cs       política do Private Access recebida (SRP no npadebuglog + JSON): aplicações, regras, atualizações, destinos consultados
+  NpaPolicy.cs       política do Private Access recebida: blocos multilinha do npadebuglog (Adding Host/Subnet/Domain Rule … SRP version built), montagens, mudanças, destinos acessados, interceptação (nsdebuglog)
+  PolicyLists.cs     exceções/bypass/steering On/Off Prem a partir de nsexception, nsbypass(cat), nstunnelpolicy, nsoverlap, nssteering
   ConfigDump.cs      todos os arquivos de configuração do pacote chave a chave (segredos mascarados)
   History.cs         histórico local das análises e comparação com o pacote anterior da mesma máquina
   Report.cs          relatório Markdown (também é a saída do CLI)
   InputLimits.cs     limites de entrada, timeout global de regex, SafeText (saneamento)
-src/NetskopeLogAnalyzer/        app WPF (MainWindow.*.cs em partes V3/V4/V41/V42/V5; Theme.cs; Services/)
+src/NetskopeLogAnalyzer/        app WPF (MainWindow.*.cs em partes V3/V4/V41/V42/V5/Policies; Theme.cs; Services/)
 tools/NetskopeLogAnalyzer.Cli/  nla-cli: roda o motor no Linux e imprime o relatório (usado para validar com pacotes reais)
 tests/NetskopeLogAnalyzer.Tests xUnit, dados sintéticos
 installer/                      Inno Setup
@@ -60,8 +61,15 @@ build.ps1                       testes + publish single-file + Setup + portátil
 - Vários pacotes da mesma máquina abertos juntos: arquivos e linhas idênticos contam uma vez.
 - 403 do canal de notificações (longpoll da UI) é ruído; erros HTTP mostram qual requisição falhou.
 - Tenant vem do `nsconfig.json` (`gateway-<tenant>.goskope.com`); nomes tipo `sao1` são POP.
-- Tema escuro com a paleta Netskope (Theme.cs). Abas: Resumo, Incidentes, Experiência e desempenho, Linha do tempo, Diagnóstico, Dispositivo, Rede, Aplicações, Configuração, Pacote, Explorador.
+- Tema escuro com a paleta Netskope (Theme.cs). Abas: Resumo, Políticas, Incidentes, Experiência e desempenho, Linha do tempo, Diagnóstico, Dispositivo, Rede, Aplicações, Configuração, Pacote, Explorador.
 - Atualização automática: só hosts do GitHub, nome do Setup validado, SHA-256 conferido antes de executar. A URL do feed tem padrão no código e pode ser trocada pela política `UpdateFeedUrl` (registro).
+
+## Formato real da política do Private Access (npadebuglog, cliente 142)
+Cada regra é um bloco: linha com horário terminando em `Adding Host|Subnet|Domain Rule`, seguida de linhas SEM horário:
+`Policy Name: …`, `App Name: [..]`, `destino:tcp:53; tcp:443; udp:53; (#proto:N)` (o log lista no máximo 20 portas; N é o total),
+`Action:forward|drop`, `Publishers:id id…`, `Use Private DNS: true`, `Trust Self Signed Certs: true`. A montagem fecha com
+`SRP version 3 built in X ms, N bytes, tenant [], user [e-mail], #HostRules H #DomainRules D #SubnetRules S.` A regra `default-service` (`*`, drop) é o bloqueio padrão.
+Consultas: `getTunnelRule(): Getting policy rule for host H ip hex(IP), proto 6 port P`. O nsconfig/nssteering NÃO trazem a lista de apps privadas.
 
 ## Ambiente de clientes conhecido (pacotes reais analisados)
 Clientes Linux (Ubuntu 24.04) com CrowdStrike, FortiClient (em migração para Netskope ZTNA), SSSD/AD, GLPI, Docker em parte das máquinas.
