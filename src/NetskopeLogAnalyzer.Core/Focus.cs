@@ -343,25 +343,30 @@ public static class FocusAnalyzer
     {
         var p = r.NpaPolicy;
         const string name = "Política do Private Access recebida";
-        if (p.Apps.Count == 0 && p.Rules.Count == 0)
+        var cur = p.CurrentRules.ToList();
+        if (cur.Count == 0)
             return p.Pulls.Count > 0
-                ? new(name, Warn, $"O cliente buscou a política {p.Pulls.Count} vez(es) (último status {p.Pulls[^1].Status}, 1 = sucesso), mas nenhuma aplicação privada aparece nos logs. Confira se o usuário/grupo está em alguma regra de Private Access no tenant.")
-                : new(name, NoData, "O npadebuglog não mostra a política (aplicações e regras) recebida — o nível de log pode não registrar a SRP.");
-        var failed = p.Pulls.Count > 0 && p.Pulls[^1].Status != 1;
-        var basic = $"{p.Apps.Count} aplicação(ões) privada(s) e {p.Rules.Count} regra(s) recebidas" + (p.LastUpdate is DateTime lu ? $", última atualização {Report.Time(lu)}" : "") + ".";
+                ? new(name, Warn, $"O cliente buscou a política {p.Pulls.Count} vez(es) (último status {p.Pulls[^1].Status}, 1 = sucesso), mas nenhuma regra aparece nos logs. Confira se o usuário/grupo está em alguma regra de Private Access no tenant.")
+                : new(name, NoData, "O npadebuglog não mostra a política (regras) recebida — o pacote pode não cobrir uma montagem da política.");
+        var basic = $"{p.Policies.Count()} política(s), {p.Apps.Count(a => a.Current)} aplicação(ões) e {cur.Count} regra(s) de destino" + (p.LastUpdate is DateTime lu ? $", última montagem {Report.Time(lu)}" : "") + ".";
         if (r.Domain is DomainReport d)
         {
-            var apps = NpaPolicy.AppsFor(p, d.Domain);
             var rules = NpaPolicy.RulesFor(p, d.Domain);
-            if (apps.Count == 0 && rules.Count == 0)
-                return new($"{d.Domain} na política do Private Access", Prob, basic + $" Nenhuma delas cobre {d.Domain}: para o cliente esse destino não é uma aplicação privada, então o tráfego não vai pelo túnel do NPA. Confira a definição da aplicação (host/IP exatos) e se o usuário está na regra que a libera.");
-            var parts = apps.Take(4).Select(a => $"{a.Name ?? a.Host} ({a.PortsText})" + (a.Current ? "" : " — não veio na última atualização")).ToList();
-            parts.AddRange(rules.Take(4).Select(x => $"regra “{x.Name}” → {x.ActionText}"));
-            var blocked = rules.Any(x => x.Action.Equals("block", StringComparison.OrdinalIgnoreCase) || x.Action.Equals("deny", StringComparison.OrdinalIgnoreCase));
-            var stale = apps.Count > 0 && apps.All(a => !a.Current);
-            return new($"{d.Domain} na política do Private Access", blocked || stale ? Warn : Ok, $"Coberto por: {string.Join("; ", parts)}." + (blocked ? " Há regra de bloqueio para esse destino." : "") + (stale ? " A aplicação sumiu da política mais recente." : ""));
+            var title = $"{d.Domain} na política do Private Access";
+            if (rules.Count == 0)
+            {
+                var old = NpaPolicy.OldRulesFor(p, d.Domain);
+                var drop = cur.Any(x => x.IsCatchAll && NpaPolicy.IsBlock(x.Action));
+                return new(title, Prob, basic + $" Nenhuma regra atual cobre {d.Domain}" + (old.Count > 0 ? $" (havia em política anterior: {old[0].Summary})" : "")
+                    + (drop ? "; o acesso cai na regra padrão de bloqueio (default-service, drop)." : ".")
+                    + " Confira a definição da aplicação (host/IP exatos, portas) e se o usuário está na regra que a libera.");
+            }
+            var blocked = rules.Where(x => NpaPolicy.IsBlock(x.Action)).ToList();
+            var parts = rules.Take(4).Select(x => x.Summary).ToList();
+            return new(title, blocked.Count > 0 ? Warn : Ok, "Coberto por: " + string.Join("; ", parts) + (rules.Count > 4 ? $" (+{rules.Count - 4})" : "") + "." + (blocked.Count > 0 ? " Há regra de bloqueio para esse destino." : ""));
         }
-        return new(name, failed ? Warn : Ok, basic + (failed ? $" A última busca da política retornou status {p.Pulls[^1].Status} (1 = sucesso)." : " Veja a lista completa na aba Configuração."));
+        var failed = p.Pulls.Count > 0 && p.Pulls[^1].Status != 1;
+        return new(name, failed ? Warn : Ok, basic + (failed ? $" A última busca da política retornou status {p.Pulls[^1].Status} (1 = sucesso)." : " Veja a lista completa na aba Políticas."));
     }
 
     private static FocusCheck DomainCheck(AnalysisResult r, DomainReport d, string symptom)

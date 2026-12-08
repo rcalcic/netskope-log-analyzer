@@ -108,8 +108,8 @@ public partial class MainWindow
         var p = ConfigPanel;
         p.Children.Clear();
         p.Children.Add(T("Configuração efetiva do cliente", 24, FontWeights.Bold));
-        p.Children.Add(Sub("O que o tenant entregou a este dispositivo (nsconfig, steering, exceções, detecção on-prem, apps com certificado fixo), traduzido. Itens marcados merecem atenção no troubleshooting. Mais abaixo: a política do Private Access recebida (aplicações e regras) e todas as chaves de todos os arquivos de configuração."));
-        if (r.Config.Count == 0 && r.ConfigFiles.Count == 0 && r.NpaPolicy.IsEmpty) { p.Children.Add(Notice("O pacote não traz os arquivos de configuração (nsconfig.json, nssteering.json…) nem a política do Private Access.", AmberText, AmberBg)); return; }
+        p.Children.Add(Sub("O que o tenant entregou a este dispositivo (nsconfig, steering, exceções, detecção on-prem, apps com certificado fixo), traduzido. Itens marcados merecem atenção no troubleshooting. As regras do Private Access, exceções, bypass e todas as chaves de todos os arquivos estão na aba Políticas."));
+        if (r.Config.Count == 0) { p.Children.Add(Notice("O pacote não traz os arquivos de configuração (nsconfig.json, nssteering.json…).", AmberText, AmberBg)); return; }
         var attention = r.Config.Where(c => c.Attention).ToList();
         if (attention.Count > 0)
             p.Children.Add(Notice("Atenção: " + string.Join(" · ", attention.Select(c => $"{c.Item}: {c.Value}")), AmberText, AmberBg));
@@ -118,7 +118,6 @@ public partial class MainWindow
             p.Children.Add(H2(g.Key, new Thickness(0, 14, 0, 6)));
             p.Children.Add(Table(new[] { "Item", "Valor", "O que significa" }, g.Select(c => new[] { (c.Attention ? "⚠ " : "") + c.Item, c.Value, c.Meaning }), new double[] { 260, 280, 0 }));
         }
-        ConfigExtras(p);
     }
 
     // ================================================================= Rede: seções de TAC

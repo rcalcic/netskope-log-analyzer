@@ -208,51 +208,88 @@ public static class Report
     private static void NpaPolicySection(System.Text.StringBuilder sb, AnalysisResult r)
     {
         var p = r.NpaPolicy;
-        if (p.IsEmpty) return;
-        sb.AppendLine("## Política do Private Access recebida");
-        var ok = p.Pulls.Count(x => x.Status == 1);
-        sb.AppendLine($"{p.Apps.Count} aplicação(ões) privada(s), {p.Rules.Count} regra(s)" +
-                      (p.Pulls.Count > 0 ? $", {p.Pulls.Count} atualização(ões) da política ({ok} com sucesso; última {Time(p.Pulls[^1].Time)}, status {p.Pulls[^1].Status})" : "") +
-                      (p.LastUpdate is DateTime lu ? $". Última leva de definições: {Time(lu)}" : "") + ".");
+        if (p.IsEmpty && r.PolicyLists.Count == 0) return;
+        sb.AppendLine("## Políticas recebidas pelo cliente");
+        sb.AppendLine("As políticas de Real-time Protection (web/SaaS) ficam no tenant e não vêm no pacote; abaixo está o que o cliente recebeu.");
         sb.AppendLine();
-        if (p.Rules.Count > 0)
+        if (!p.IsEmpty)
         {
-            sb.AppendLine("### Regras");
-            sb.AppendLine("| Regra | Destino | Protocolos/portas | Ação | Visto por último | Situação |");
-            sb.AppendLine("|---|---|---|---|---|---|");
-            foreach (var x in p.Rules) sb.AppendLine($"| {Cell(x.Name)} | {Cell(x.Host)} | {Cell(x.PortsText)} | {Cell(x.ActionText)} | {Time(x.Last)} | {(x.Current ? "atual" : "antiga")} |");
+            sb.AppendLine("### Private Access");
+            if (p.Latest is NpaBuild lb)
+                sb.AppendLine($"Última montagem da política: {Time(lb.Time)}" + (lb.Incomplete ? " (incompleta no log)" : $", SRP versão {lb.Version}, {lb.Bytes.ToString("N0", new System.Globalization.CultureInfo("pt-BR"))} bytes, usuário {(lb.User.Length > 0 ? lb.User : "—")}") +
+                              $" — {lb.HostRules} regra(s) de host, {lb.DomainRules} de domínio, {lb.SubnetRules} de sub-rede.");
+            sb.AppendLine($"{p.Policies.Count()} política(s), {p.Apps.Count(a => a.Current)} aplicação(ões), {p.CurrentRules.Count()} regra(s) de destino; {p.Builds.Count} montagem(ns) no período" +
+                          (p.Pulls.Count > 0 ? $"; {p.Pulls.Count} busca(s) da política, última com status {p.Pulls[^1].Status}" : "") + ".");
             sb.AppendLine();
+            if (p.Added.Count > 0 || p.Removed.Count > 0)
+            {
+                sb.AppendLine($"#### Última mudança na política ({Time(p.LastChange)}, comparada com {Time(p.ChangeBefore)})");
+                foreach (var x in p.Added.Take(200)) sb.AppendLine("- + " + x.Summary);
+                foreach (var x in p.Removed.Take(200)) sb.AppendLine("- − " + x.Summary);
+                sb.AppendLine();
+            }
+            if (p.Apps.Count > 0)
+            {
+                sb.AppendLine("#### Políticas e aplicações");
+                sb.AppendLine("| Política | Aplicação | Ação | Destinos | Protocolos/portas | Publishers | DNS privado | Situação |");
+                sb.AppendLine("|---|---|---|---|---|---|---|---|");
+                foreach (var a in p.Apps)
+                    sb.AppendLine($"| {Cell(a.Policy)} | {Cell(a.Name)} | {Cell(a.ActionText)} | {Cell(Dest(a.Destinations))} | {Cell(a.PortsText)} | {a.Publishers.Count} | {(a.PrivateDns is bool b ? (b ? "sim" : "não") : "—")} | {(a.Current ? "atual" : "removida")} |");
+                sb.AppendLine();
+            }
+            if (p.Rules.Count > 0)
+            {
+                sb.AppendLine("#### Regras (destino a destino)");
+                sb.AppendLine("| Política | Aplicação | Tipo | Destino | Protocolos/portas | Ação | Situação |");
+                sb.AppendLine("|---|---|---|---|---|---|---|");
+                foreach (var x in p.Rules.Take(5000)) sb.AppendLine($"| {Cell(x.Policy)} | {Cell(x.App)} | {x.Kind} | {Cell(x.Destination)} | {Cell(x.PortsText)} | {Cell(x.ActionText)} | {(x.Current ? "atual" : "removida")} |");
+                if (p.Rules.Count > 5000) sb.AppendLine($"| … | | | +{p.Rules.Count - 5000} regras | | | |");
+                sb.AppendLine();
+            }
+            if (p.Builds.Count > 0)
+            {
+                sb.AppendLine("#### Montagens da política");
+                foreach (var b in p.Builds.TakeLast(50))
+                    sb.AppendLine($"- {Time(b.Time)}: " + (b.Incomplete ? "incompleta no log" : $"versão {b.Version}, {b.HostRules} host / {b.DomainRules} domínio / {b.SubnetRules} sub-rede") + (b.Added + b.Removed > 0 ? $" (+{b.Added} / −{b.Removed})" : ""));
+                sb.AppendLine();
+            }
+            if (p.Lookups.Count > 0)
+            {
+                sb.AppendLine("#### Destinos consultados na política");
+                sb.AppendLine("| Destino | Protocolo/porta | Vezes | Último | Regra que cobre |");
+                sb.AppendLine("|---|---|---|---|---|");
+                foreach (var l in p.Lookups.Take(300)) sb.AppendLine($"| {Cell(l.Host)} | {l.Proto} {l.Port} | {l.Count} | {Time(l.Last)} | {Cell(LookupText(l))} |");
+                sb.AppendLine();
+            }
+            if (p.Intercepts.Count > 0)
+            {
+                sb.AppendLine("#### Redes interceptadas pelo cliente para o Private Access");
+                foreach (var g in p.Intercepts.Take(500)) sb.AppendLine($"- {g.Proto} {g.Network} portas {g.Ports}");
+                sb.AppendLine();
+            }
+            if (p.Other.Count > 0)
+            {
+                sb.AppendLine("#### Outras linhas de política (formato não interpretado)");
+                sb.AppendLine("```");
+                foreach (var o in p.Other.Take(60)) sb.AppendLine($"{o.Count}x (último {Time(o.Last)}): {o.Sample}");
+                sb.AppendLine("```");
+                sb.AppendLine();
+            }
         }
-        if (p.Apps.Count > 0)
+        foreach (var l in r.PolicyLists)
         {
-            sb.AppendLine("### Aplicações privadas");
-            sb.AppendLine("| Aplicação / destino | Protocolos/portas | Origem | Visto por último | Situação |");
-            sb.AppendLine("|---|---|---|---|---|");
-            foreach (var a in p.Apps) sb.AppendLine($"| {Cell(a.Name is { Length: > 0 } n ? n + " — " + a.Host : a.Host)} | {Cell(a.PortsText)} | {Cell(a.Source)} | {(a.Last is DateTime l ? Time(l) : "—")} | {(a.Current ? "atual" : "antiga")} |");
-            sb.AppendLine();
-        }
-        if (p.Lookups.Count > 0)
-        {
-            sb.AppendLine("### Destinos consultados na política");
-            sb.AppendLine("| Destino | Protocolo/porta | Vezes | Último | Aplicação que cobre |");
-            sb.AppendLine("|---|---|---|---|---|");
-            foreach (var l in p.Lookups.Take(300)) sb.AppendLine($"| {Cell(l.Host)} | {l.Proto} {l.Port} | {l.Count} | {Time(l.Last)} | {Cell(l.MatchedApp ?? "nenhuma conhecida")} |");
-            sb.AppendLine();
-        }
-        if (p.TunnelDns.Count > 0)
-        {
-            sb.AppendLine("Nomes resolvidos pelo túnel: " + string.Join(", ", p.TunnelDns.OrderByDescending(k => k.Value).Take(100).Select(k => $"{k.Key} ({k.Value})")));
-            sb.AppendLine();
-        }
-        if (p.Other.Count > 0)
-        {
-            sb.AppendLine("### Outras linhas de política (formato não interpretado)");
-            sb.AppendLine("```");
-            foreach (var o in p.Other.Take(60)) sb.AppendLine($"{o.Count}x (último {Time(o.Last)}): {o.Sample}");
-            sb.AppendLine("```");
+            sb.AppendLine($"### {l.Title} ({l.Rows.Count}) — {l.Source}");
+            if (l.Description.Length > 0) sb.AppendLine(l.Description);
+            sb.AppendLine("| " + string.Join(" | ", l.Headers) + " |");
+            sb.AppendLine("|" + string.Concat(l.Headers.Select(_ => "---|")));
+            foreach (var row in l.Rows.Take(2000)) sb.AppendLine("| " + string.Join(" | ", row.Select(Cell)) + " |");
             sb.AppendLine();
         }
     }
+
+    public static string Dest(IReadOnlyList<string> d) => d.Count <= 4 ? string.Join(", ", d) : string.Join(", ", d.Take(4)) + $" (+{d.Count - 4})";
+
+    public static string LookupText(NpaLookup l) => l.MatchedApp ?? (l.DefaultDrop ? "nenhuma — cai na regra padrão de bloqueio" : "nenhuma regra recebida");
 
     private static void ConfigFilesSection(System.Text.StringBuilder sb, AnalysisResult r)
     {

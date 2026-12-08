@@ -187,6 +187,7 @@ public partial class MainWindow : Window
         RenderApps();
         RenderPerformance();
         RenderConfig();
+        RenderPolicies();
         int prob = _result.Count(Severity.Critical) + _result.Count(Severity.Warning);
         TabFindings.Header = $"Diagnóstico ({prob})";
         TabFiles.Header = $"Pacote ({_result.Files.Count})";

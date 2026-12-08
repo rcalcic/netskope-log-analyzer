@@ -112,6 +112,12 @@
           </ScrollViewer>
         </TabItem>
 
+        <TabItem x:Name="TabPolicies" Header="Políticas">
+          <ScrollViewer Foreground="{DynamicResource Ink}" VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="PoliciesPanel" Margin="8,16,8,24"/>
+          </ScrollViewer>
+        </TabItem>
+
         <TabItem x:Name="TabIncidents" Header="Incidentes">
           <ScrollViewer Foreground="{DynamicResource Ink}" VerticalScrollBarVisibility="Auto">
             <StackPanel x:Name="IncidentsPanel" Margin="8,16,8,24"/>

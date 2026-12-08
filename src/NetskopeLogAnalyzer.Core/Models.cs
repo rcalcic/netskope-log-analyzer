@@ -172,6 +172,8 @@ public sealed class AnalysisResult
     public NpaPolicyInfo NpaPolicy { get; set; } = new();
     /// <summary>Todos os arquivos de configuração do pacote, chave a chave (segredos mascarados).</summary>
     public List<ConfigFile> ConfigFiles { get; } = new();
+    /// <summary>Listas de política entregues ao cliente (exceções, bypass, política de túnel, steering…).</summary>
+    public List<PolicyList> PolicyLists { get; } = new();
 
     public MetricSeries GetOrAddSeries(string key, Func<MetricSeries> create)
     {

@@ -81,17 +81,19 @@ jobs:
           $npa += (& $N '08:00:00' 'info' 'GW FQDN = gateway.npa.goskope.com, IP = 163.116.224.49, POP = BR-SAO1, RTT = 9 ms.')
           $npa += (& $N '08:00:01' 'info' 'Starting handler with GW gateway.npa.goskope.com (163.116.224.49:443, pop:BR-SAO1, type:GSLB, newIp:1).')
           $npa += (& $N '08:00:02' 'info' 'TLS client established connection TLS version:TLSv1.2 server:163.116.224.49:443 cipher:X')
+          # política do Private Access no formato real (blocos multilinha + SRP built); o app LEGADO sai na 2ª montagem
           foreach ($m in 0, 15) {
             $ts = '{0:hh\:mm\:ss}' -f ([timespan]::FromMinutes(480 + $m) + [timespan]::FromSeconds(3))
-            $npa += (& $N $ts 'info' 'SRP live status is 1.')
-            $npa += (& $N $ts 'info' 'Added protocols intranet.corp.example:tcp:80-80; tcp:443-443;')
-            $npa += (& $N $ts 'info' 'Added protocols 10.20.0.0/16:tcp:3389-3389; udp:53-53;')
-            $npa += (& $N $ts 'info' 'Adding Host Rule Name: Libera intranet intranet.corp.example:tcp:443-443;  Action:allow')
-            $npa += (& $N $ts 'info' 'Adding Host Rule Name: Bloqueia SSH srv-01.corp.example:tcp:22-22;  Action:block')
-            if ($m -eq 0) { $npa += (& $N $ts 'info' 'Added protocols legado.corp.example:tcp:21-21;') }
+            $R = { param($kind, $pol, $app, $dest, $act) @((& $N $ts 'info' "policy.cpp:1199:buildFromParsedImpl():0x1 Adding $kind Rule"), "Policy Name: $pol", "App Name: [$app]", $dest, "Action:$act", 'Publishers:aaaa1111bbbb2222 cccc3333dddd4444 ', 'Use Private DNS: true') }
+            $npa += (& $R 'Host' '[ZTNA] - 10 - ACESSO_INTRANET' '10 - ACESSO_INTRANET' 'intranet.corp.example:tcp:80; tcp:443; udp:53; (#proto:3)' 'forward')
+            $npa += (& $R 'Subnet' '[ZTNA] - 20 - SERVIDORES' '20 - SERVIDORES' '10.20.0.0/16:tcp:3389; tcp:8080-8090; (#proto:2)' 'forward')
+            $npa += (& $R 'Domain' '[ZTNA] - DNS-Resolver' 'DNS-Resolver' '*.corp.example:tcp:53; udp:53; (#proto:2)' 'forward')
+            if ($m -eq 0) { $npa += (& $R 'Host' '[ZTNA] - 30 - LEGADO' '30 - LEGADO' '10.9.9.9:tcp:21; (#proto:1)' 'forward') }
+            $npa += (& $R 'Host' 'default-service' 'Default_Service' '*:tcp:0-65535; udp:0-65535; (#proto:2)' 'drop')
+            $npa += (& $N $ts 'info' ("policy.cpp:807:buildTimed():0x1 SRP version 3 built in 25 ms, 62605 bytes, tenant [], user [ana@acme.example], #HostRules {0} #DomainRules 1 #SubnetRules 1." -f ($(if ($m -eq 0) { 3 } else { 2 }))))
           }
-          $npa += (& $N '08:20:00' 'info' 'Getting policy rule for host intranet.corp.example ip 1, proto 6 port 443')
-          $npa += (& $N '08:21:00' 'info' 'Getting policy rule for host erp.corp.example ip 1, proto 6 port 443')
+          $npa += (& $N '08:20:00' 'info' 'L3ClientChannel.cpp:325:getTunnelRule():0x1 Getting policy rule for host 10.20.5.9 ip 0905140a(10.20.5.9), proto 6 port 3389')
+          $npa += (& $N '08:21:00' 'info' 'L3ClientChannel.cpp:325:getTunnelRule():0x1 Getting policy rule for host 192.168.50.5 ip 0532a8c0(192.168.50.5), proto 6 port 443')
           foreach ($k in 1..11) { $npa += (& $N ('{0:hh\:mm\:ss}' -f ([timespan]::FromMinutes(480 + 5 * $k))) 'info' ("NPAGW 163.116.224.49: RETRANS:{0}, RTT:{1}ms, HIST:(0,0,1)." -f (10 + $k * ($k -eq 11 ? 40 : 3)), ($k -eq 11 ? 640 : 12))) }
           $npa += (& $N '09:00:00' 'error' 'keepAlive fails with 15 tries.')
           $npa += (& $N '09:00:00' 'info' 'NPA Tunnel is disconnected.')

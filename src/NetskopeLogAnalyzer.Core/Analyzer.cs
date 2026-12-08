@@ -231,6 +231,7 @@ public sealed class Analyzer
 
                 if (Regex.IsMatch(baseName, @"\.(json|conf|bak)$", RegexOptions.IgnoreCase)) ParseJson(baseName, text);
                 if (NpaPolicyCollector.IsNpaLog(baseName)) _npaPolicy.OnFile(text);
+                else if (NpaPolicyCollector.IsServiceLog(baseName)) _npaPolicy.OnServiceLog(text);
                 if (baseName.Equals("install.log", StringComparison.OrdinalIgnoreCase)) ParseInstall(text);
                 if (Regex.IsMatch(baseName, "network-state|ipconfig|netstat", RegexOptions.IgnoreCase)) ParseNetworkState(text, baseName);
                 if (Regex.IsMatch(baseName, @"network-state|ipconfig|netstat|nmcli|resolv|route|ifconfig|ip[-_]?addr|scutil|ps[-_]?aux|process|appinfo", RegexOptions.IgnoreCase) && text.Length < 20_000_000) _texts[baseName] = text;
@@ -282,6 +283,7 @@ public sealed class Analyzer
             _r.NpaPolicy = _npaPolicy.Finish();
         });
         Guard("configuração completa", () => ConfigDump.Build(_r, _json, _jsonErrors));
+        Guard("listas de política", () => PolicyLists.Build(_r, _json));
         foreach (var f in _r.Findings)
         {
             f.Steps.AddRange(KnowledgeBase.BuildSteps(f, _r.DetectedOs, _r.Facts.TenantHost));
