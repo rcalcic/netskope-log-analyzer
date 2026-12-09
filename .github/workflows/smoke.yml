@@ -53,7 +53,20 @@ jobs:
               $t.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
               Start-Sleep 2
               $safe = ($t.Current.Name -replace '[^\w]+', '-').Trim('-').ToLower()
-              Shot ("{0}-{1:00}-{2}" -f $prefix, $n, $safe); $n++
+              Shot ("{0}-{1:00}-{2}" -f $prefix, $n, $safe)
+              # prévia: rola a página da seção para mostrar o resto do conteúdo
+              $scCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::IsScrollPatternAvailableProperty, $true)
+              $sc = $null
+              foreach ($e in $win.FindAll([System.Windows.Automation.TreeScope]::Descendants, $scCond)) {
+                $pat = $e.GetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern)
+                if ($pat.Current.VerticallyScrollable -and $e.Current.BoundingRectangle.Width -gt 500) { $sc = $pat; break }
+              }
+              if ($sc) {
+                foreach ($pct in 33, 66, 100) {
+                  try { $sc.SetScrollPercent(-1, $pct); Start-Sleep 1; Shot ("{0}-{1:00}-{2}-{3:000}" -f $prefix, $n, $safe, $pct) } catch { }
+                }
+              }
+              $n++
             }
             if ($p.HasExited) { throw "[$prefix] o app fechou durante a navegação" }
             Stop-Process -Id $p.Id

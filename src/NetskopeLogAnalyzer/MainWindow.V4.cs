@@ -92,11 +92,9 @@ public partial class MainWindow
     private UIElement FocusBlock()
     {
         var r = _result!;
-        var box = new StackPanel();
         var card = new Border { Background = Theme.Soft, CornerRadius = new CornerRadius(14), Padding = new Thickness(16, 12, 16, 12) };
         var sp = new StackPanel();
         card.Child = sp;
-        box.Children.Add(card);
 
         var chips = new WrapPanel();
         var local = new List<ToggleButton>();
@@ -142,13 +140,20 @@ public partial class MainWindow
             ShowToast(r.Focus.Count > 0 ? "Foco aplicado." : "Foco removido.");
         };
 
-        if (r.Domain is DomainReport d && r.Focus.Count == 0) box.Children.Add(DomainCard(d));
-        foreach (var f in r.Focus) box.Children.Add(FocusCard(f));
-        var summary = r.Focus.Count == 0 ? "Marque o que o usuário relatou (sintomas, site, horário) para checar cada um neste pacote."
-            : string.Join(" · ", r.Focus.Select(f => $"{f.Symptom.Label}: {f.Verdict}"));
-        var fold = Fold("Relato do usuário", summary, r.Focus.Count > 0 || r.Domain != null, () => box);
-        fold.Margin = new Thickness(0, 14, 0, 4);
-        return fold;
+        var outer = new StackPanel { Margin = new Thickness(0, 14, 0, 4) };
+        if (r.Focus.Count > 0 || r.Domain != null)
+        {
+            outer.Children.Add(T("Relato do usuário", 20, FontWeights.Bold, margin: new Thickness(0, 0, 0, 2)));
+            if (r.Domain is DomainReport d && r.Focus.Count == 0) outer.Children.Add(DomainCard(d));
+            foreach (var f in r.Focus) outer.Children.Add(FocusCard(f));
+        }
+        var hasFocus = r.Focus.Count > 0 || r.Domain != null;
+        var fold = Fold(hasFocus ? "Alterar o relato" : "Informar o que o usuário relatou",
+            hasFocus ? "Sintomas, site e horário usados acima" : "Marque sintomas, site e horário para checar cada um neste pacote",
+            false, () => card);
+        fold.Margin = new Thickness(0, hasFocus ? 8 : 0, 0, 0);
+        outer.Children.Add(fold);
+        return outer;
     }
 
     private static (Brush Fg, Brush Bg, string Icon) CheckLook(string status) => status switch

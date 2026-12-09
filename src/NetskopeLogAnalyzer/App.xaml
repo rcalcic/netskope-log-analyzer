@@ -169,6 +169,7 @@
     </Style>
 
     <Style TargetType="TabItem">
+      <Setter Property="Foreground" Value="{DynamicResource Mute}"/>
       <Setter Property="FontSize" Value="14.5"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="HorizontalAlignment" Value="Stretch"/>
@@ -192,6 +193,7 @@
                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Surface}"/>
                 <Setter TargetName="Bar" Property="Background" Value="{DynamicResource Accent}"/>
                 <Setter TargetName="Cp" Property="TextElement.Foreground" Value="{DynamicResource Ink}"/>
+                <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
                 <Setter TargetName="Ic" Property="Foreground" Value="{DynamicResource Accent}"/>
               </Trigger>
               <Trigger Property="IsKeyboardFocused" Value="True">

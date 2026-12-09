@@ -109,7 +109,7 @@ public partial class MainWindow
             var w = widths != null && c < widths.Length && widths[c] > 0 ? new DataGridLength(widths[c]) : new DataGridLength(1, DataGridLengthUnitType.Star);
             grid.Columns.Add(new DataGridTextColumn
             {
-                Header = headers[c], Binding = new Binding("c" + c), SortMemberPath = keys[c] ?? "c" + c, Width = w, MinWidth = 60, ElementStyle = wrap,
+                Header = headers[c], Binding = new Binding("c" + c), SortMemberPath = keys[c] ?? "c" + c, Width = w, MinWidth = w.IsStar ? 150 : 60, ElementStyle = wrap,
             });
         }
         if (rows.Count > 15) { grid.MaxHeight = 540; VirtualizingPanel.SetIsVirtualizing(grid, true); }
@@ -219,8 +219,11 @@ public partial class MainWindow
         TabNetwork.Header = NavLabel("Rede e túnel", 0, null);
         TabDevice.Header = NavLabel("Máquina e usuário", 0, null);
         TabConfig.Header = NavLabel("Configuração", 0, null);
-        TabFiles.Header = NavLabel("Pacote", r.Files.Count, null);
+        TabFiles.Header = NavLabel("Pacote", 0, null);
         TabExplorer.Header = NavLabel("Explorador de logs", 0, null);
+        foreach (var (tab, name) in new[] { (TabDiagnosis, "Diagnóstico"), (TabTimeline, "Linha do tempo"), (TabNpa, "Private Access"), (TabNetwork, "Rede e túnel"),
+                     (TabDevice, "Máquina e usuário"), (TabConfig, "Configuração"), (TabFiles, "Pacote"), (TabExplorer, "Explorador de logs") })
+            System.Windows.Automation.AutomationProperties.SetName(tab, name);
 
         var head = new StackPanel();
         head.Children.Add(T("PACOTE", 11, FontWeights.Bold, Mute));

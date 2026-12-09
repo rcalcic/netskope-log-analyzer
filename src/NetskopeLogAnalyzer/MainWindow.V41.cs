@@ -36,7 +36,15 @@ public partial class MainWindow
         outer.Children.Add(T(lead.Length > 0 ? lead : "Usuário não identificado no pacote", 16, FontWeights.SemiBold, margin: new Thickness(0, 0, 0, 2)));
         outer.Children.Add(Sub("Passe o mouse sobre um valor para ver de qual arquivo ele veio."));
 
-        var grid = new UniformGrid { Columns = ActualWidth > 1100 ? 2 : 1 };
+        var two = ActualWidth > 1250;
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        if (two) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var cols = new[] { new StackPanel(), new StackPanel() };
+        Grid.SetColumn(cols[1], 1);
+        grid.Children.Add(cols[0]);
+        if (two) grid.Children.Add(cols[1]);
+        var n = 0;
         foreach (var g in r.Identity.GroupBy(i => i.Group))
         {
             var table = new Grid();
@@ -56,7 +64,7 @@ public partial class MainWindow
             var sp = new StackPanel();
             sp.Children.Add(T(g.Key, 15, FontWeights.Bold, margin: new Thickness(0, 0, 0, 6)));
             sp.Children.Add(table);
-            grid.Children.Add(Card(sp, new Thickness(0, 0, 10, 10)));
+            cols[two ? n++ % 2 : 0].Children.Add(Card(sp, new Thickness(0, 0, 10, 10)));
         }
         outer.Children.Add(grid);
         return outer;

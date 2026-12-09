@@ -25,7 +25,8 @@ public static class RootCause
             // quedas curtas ao ligar, retomar, trocar de rede ou reiniciar o serviço são esperadas
             if (s.Duration < TimeSpan.FromMinutes(3) && !s.State.Contains("usuário") && Calibration.InWindow(r.TransitionWindows, s.Start)) continue;
             if (s.Duration < TimeSpan.FromSeconds(30) && !s.State.Contains("usuário")) continue;
-            var sev = s.Duration.TotalMinutes >= 5 ? Severity.Critical : Severity.Warning;
+            // desabilitar pelo usuário/admin é uma ação, não uma falha: nunca é crítico
+            var sev = s.State.Contains("usuário") || s.State.Contains("admin") ? Severity.Warning : s.Duration.TotalMinutes >= 5 ? Severity.Critical : Severity.Warning;
             incidents.Add(new Incident
             {
                 Title = $"{s.Service}: {s.State.ToLowerInvariant()}", Start = s.Start, End = s.End, Severity = sev, Kind = "túnel",
