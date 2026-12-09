@@ -31,7 +31,8 @@ src/NetskopeLogAnalyzer.Core/   motor de análise (net8.0, sem WPF) — tudo tes
   History.cs         histórico local das análises e comparação com o pacote anterior da mesma máquina
   Report.cs          relatório Markdown (também é a saída do CLI)
   InputLimits.cs     limites de entrada, timeout global de regex, SafeText (saneamento)
-src/NetskopeLogAnalyzer/        app WPF (MainWindow.*.cs em partes V3/V4/V41/V42/V5/Policies; Theme.cs; Services/)
+  Calibration.cs     janelas de transição (boot, retomada, troca de rede, reinício), canal de controle nunca crítico, falhas esporádicas → informativo
+src/NetskopeLogAnalyzer/        app WPF: MainWindow.Sections.cs (as 8 seções + Table() ordenável), V3 (gráficos, incidente, atualização), V4 (relato), V41 (identificação), V42 (configurações), V5 (máquina), Policies (regras NPA e arquivos de config); Theme.cs; Services/
 tools/NetskopeLogAnalyzer.Cli/  nla-cli: roda o motor no Linux e imprime o relatório (usado para validar com pacotes reais)
 tests/NetskopeLogAnalyzer.Tests xUnit, dados sintéticos
 installer/                      Inno Setup
@@ -61,7 +62,9 @@ build.ps1                       testes + publish single-file + Setup + portátil
 - Vários pacotes da mesma máquina abertos juntos: arquivos e linhas idênticos contam uma vez.
 - 403 do canal de notificações (longpoll da UI) é ruído; erros HTTP mostram qual requisição falhou.
 - Tenant vem do `nsconfig.json` (`gateway-<tenant>.goskope.com`); nomes tipo `sao1` são POP.
-- Tema escuro com a paleta Netskope (Theme.cs). Abas: Resumo, Políticas, Incidentes, Experiência e desempenho, Linha do tempo, Diagnóstico, Dispositivo, Rede, Aplicações, Configuração, Pacote, Explorador.
+- Tema escuro com a paleta Netskope (Theme.cs). 5.0: menu lateral (TabControl `NavTabs`, TabStripPlacement Left) com 8 seções: Diagnóstico, Linha do tempo, Private Access, Rede e túnel, Máquina e usuário, Configuração, Pacote, Explorador de logs. Tabelas são DataGrid (Table() em MainWindow.Sections.cs): ordenáveis por valor, copiáveis.
+- **Removidos na 5.0** (não confiáveis a partir dos logs): Experience Score, disponibilidade %, baseline/aba Aplicações, importação de telemetria JSONL, linha do tempo em canvas, porcentagem de confiança (agora alta/média/baixa).
+- **Calibração (5.0)**: falhas logo após boot/retomada/troca de rede/reinício do serviço → informativo (Finding.TransitionCount); canal de controle (timeout, dns, cfgdl, restapi, gslb…) no máximo Atenção e informativo quando < 1/h ativa sem rajada (10 em 10 min) em pacotes com 6 h+; desabilitar pelo usuário não é incidente crítico; npagw vira informativo quando existe npadrops.
 - Atualização automática: só hosts do GitHub, nome do Setup validado, SHA-256 conferido antes de executar. A URL do feed tem padrão no código e pode ser trocada pela política `UpdateFeedUrl` (registro).
 
 ## Formato real da política do Private Access (npadebuglog, cliente 142)
