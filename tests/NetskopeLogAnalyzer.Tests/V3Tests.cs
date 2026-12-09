@@ -4,7 +4,7 @@ using Xunit;
 
 namespace NetskopeLogAnalyzer.Tests;
 
-/// <summary>Snapshots, métricas dos logs, estados do túnel e causa raiz (dados sintéticos).</summary>
+/// <summary>Telemetria, snapshots, métricas dos logs, baseline, score e causa raiz (dados sintéticos).</summary>
 public class V3Tests
 {
     private static string L(string time, string level, string src, string msg) => $"2026/11/23 {time}.100000 stAgentSvc p1 t1 {level} {src} {msg}";
@@ -32,8 +32,38 @@ public class V3Tests
         return sb.ToString();
     }
 
-    private static AnalysisResult Run(bool _ = false) =>
-        new Analyzer().AnalyzeItems(new List<SourceItem> { new("nsdebuglog.log", Encoding.UTF8.GetBytes(NetskopeLog())) });
+    private static string Telemetry()
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("""{"t":"2026-11-23T10:00:00-03:00","k":"meta","host":"PC01","os":"Windows 11 23H2","cpu":"Intel i7","cores":8,"ramMb":16000,"collector":"3.0.0","interval":30}""");
+        var t = new DateTime(2026, 11, 23, 10, 0, 0);
+        for (var i = 0; i <= 80; i++)
+        {
+            var ts = t.AddSeconds(30 * i);
+            var iso = ts.ToString("yyyy-MM-ddTHH:mm:ss") + "-03:00";
+            var spike = ts >= new DateTime(2026, 11, 23, 10, 9, 0) && ts <= new DateTime(2026, 11, 23, 10, 11, 0);
+            sb.AppendLine($$"""{"t":"{{iso}}","k":"cpu","v":{{(spike ? 98 : 20 + i % 5)}}}""");
+            sb.AppendLine($$"""{"t":"{{iso}}","k":"mem","usedPct":{{55 + i % 3}},"availMb":7000,"totalMb":16000}""");
+            var down = ts >= new DateTime(2026, 11, 23, 10, 9, 30) && ts < new DateTime(2026, 11, 23, 10, 10, 30);
+            sb.AppendLine(down
+                ? $$"""{"t":"{{iso}}","k":"wifi","connected":false}"""
+                : $$"""{"t":"{{iso}}","k":"wifi","connected":true,"ssid":"Corp","bssid":"aa:bb:cc:dd:ee:01","signal":{{(ts.Minute == 9 ? 30 : 85)}},"rx":400,"tx":300,"band":"5 GHz"}""");
+            sb.AppendLine($$"""{"t":"{{iso}}","k":"ping","label":"POP","rtt":{{(down ? 400 : 12)}},"loss":{{(down ? 50 : 0)}},"jitter":2}""");
+            if (i % 2 == 0)
+                sb.AppendLine($$"""{"t":"{{iso}}","k":"http","label":"office","dns":10,"tcp":15,"tls":40,"ttfb":180,"total":250,"code":200,"ok":true}""");
+            if (i % 4 == 0)
+                sb.AppendLine($$"""{"t":"{{iso}}","k":"procs","top":[{"n":"{{(spike ? "MsMpEng" : "chrome")}}","cpu":{{(spike ? 85 : 10)}},"memMb":900}]}""");
+        }
+        sb.AppendLine("""{"t":"2026-11-23T10:05:00-03:00","k":"trace","target":"gateway-acme.goskope.com","hops":[{"ttl":1,"ip":"192.168.0.1","rtt":2},{"ttl":2,"ip":"200.200.1.1","rtt":8},{"ttl":3,"ip":"163.116.224.49","rtt":12}]}""");
+        return sb.ToString();
+    }
+
+    private static AnalysisResult Run(bool withTelemetry = true)
+    {
+        var items = new List<SourceItem> { new("nsdebuglog.log", Encoding.UTF8.GetBytes(NetskopeLog())) };
+        if (withTelemetry) items.Add(new("nla-telemetry-20261123.jsonl", Encoding.UTF8.GetBytes(Telemetry())));
+        return new Analyzer().AnalyzeItems(items);
+    }
 
     [Fact]
     public void ExtractsPopLatencyFromGslb()
@@ -63,6 +93,58 @@ public class V3Tests
         Assert.Contains(r.Events, e => e.Label == "IP de saída mudou");
         Assert.Contains(r.States, s => s.Service == "Internet" && s.State == "Conectado");
         Assert.Contains(r.States, s => s.Service == "Internet" && s.State == "Desabilitado pelo usuário");
+        Assert.InRange(r.Availability["Internet"], 50, 99);
+    }
+
+    [Fact]
+    public void WithoutTelemetryReportsDataGap()
+    {
+        var r = Run(false);
+        Assert.False(r.HasTelemetry);
+        Assert.Contains(r.DataGaps, g => g.Contains("não traz séries contínuas"));
+        Assert.NotNull(r.Score); // ainda há score parcial (Netskope + latência até o POP)
+    }
+
+    [Fact]
+    public void ParsesTelemetryAndBuildsBaseline()
+    {
+        var r = Run();
+        Assert.True(r.HasTelemetry);
+        Assert.Equal("PC01", r.Facts.Host);
+        Assert.Equal("Intel i7", r.Device["Processador"]);
+        var cpu = r.Series["cpu"];
+        Assert.Equal(81, cpu.Stats!.Count);
+        Assert.Equal(98, cpu.Stats.Max);
+        Assert.Contains(r.Anomalies, a => a.SeriesKey == "cpu" && a.Critical);
+        Assert.Contains(r.Events, e => e.Label == "Wi-Fi desconectado");
+        Assert.Contains(r.Events, e => e.Label == "Wi-Fi conectado");
+        Assert.Single(r.Paths);
+        Assert.Equal("Netskope", r.Paths[0].Hops[^1].Segment);
+        Assert.Equal("Rede local", r.Paths[0].Hops[0].Segment);
+        Assert.True(r.Series.ContainsKey("http.ttfb:office"));
+    }
+
+    [Fact]
+    public void ExperienceScoreDropsDuringTheProblem()
+    {
+        var r = Run();
+        Assert.NotEmpty(r.Scores);
+        var good = r.Scores.First(s => s.Start == new DateTime(2026, 11, 23, 10, 0, 0));
+        var bad = r.Scores.First(s => s.Start == new DateTime(2026, 11, 23, 10, 5, 0)); // janela 10:05–10:10 pega o início da queda
+        var worst = r.Scores.Where(s => s.Start >= new DateTime(2026, 11, 23, 10, 5, 0) && s.Start <= new DateTime(2026, 11, 23, 10, 10, 0)).Min(s => s.Score);
+        Assert.True(good.Score >= 70, $"bom={good.Score}");
+        Assert.True(worst <= good.Score - 15, $"pior={worst} bom={good.Score}");
+        Assert.NotNull(bad.Device);
+    }
+
+    [Fact]
+    public void RootCausePointsToWifiForTimeoutBurst()
+    {
+        var r = Run();
+        var inc = r.Incidents.First(i => i.Start >= new DateTime(2026, 11, 23, 10, 8, 0) && i.Start <= new DateTime(2026, 11, 23, 10, 11, 0));
+        Assert.Equal("Wi-Fi", inc.Causes[0].Category);
+        Assert.Contains(inc.Causes, c => c.Category == "Dispositivo" && c.Evidence.Contains("MsMpEng"));
+        Assert.Contains(inc.Evidence, e => e.Text.Contains("Wi-Fi desconectado"));
     }
 
     [Fact]

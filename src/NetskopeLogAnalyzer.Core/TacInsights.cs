@@ -136,7 +136,7 @@ public sealed class TacInsights
             }
             if (NetChangeRe.IsMatch(m))
             {
-                if ((e.Time - lastChange).TotalSeconds > 2) { _netChanges.Add(e.Time); _r.NetChanges.Add(e.Time); }
+                if ((e.Time - lastChange).TotalSeconds > 2) _netChanges.Add(e.Time);
                 lastChange = e.Time;
                 continue;
             }
@@ -176,7 +176,6 @@ public sealed class TacInsights
                 _gaps.RemoveAt(i + 1);
             }
         }
-        _r.InactiveGaps.AddRange(_gaps);
         foreach (var (a, b) in _gaps)
             _r.Events.Add(new TimelineEvent(a, "Suspensão", EventKind.Info, $"nenhum log de {a:dd/MM HH:mm} a {b:dd/MM HH:mm} ({TelemetryParser.Fmt(b - a)}) — máquina suspensa, desligada ou sem o serviço", "logs"));
     }
@@ -969,6 +968,14 @@ public sealed class TacInsights
         if (newSpan <= existingSpan) return;
         _r.States.RemoveAll(x => x.Service == "Private Access");
         _r.States.AddRange(cut);
+        double up = 0, total = 0;
+        foreach (var st in cut)
+        {
+            if (st.State.StartsWith("Sem atividade", StringComparison.Ordinal) || st.State == "Parado pelo cliente") continue;
+            total += st.Duration.TotalSeconds;
+            if (st.State is "Conectado" or "Reautenticando") up += st.Duration.TotalSeconds;
+        }
+        if (total > 0) _r.Availability["Private Access"] = Math.Round(100 * up / total, 2);
     }
 
     private void NpaFindings()
@@ -1324,6 +1331,8 @@ public sealed class TacInsights
             P(MetricCatalog.Network, "Consultas DNS com sufixo indevido", ds.Count.ToString("N0", CultureInfo.GetCultureInfo("pt-BR")), "0", "atenção", "Nomes públicos consultados de novo com o domínio de pesquisa interno.");
 
         // ---- Netskope
+        foreach (var (svc, av) in r.Availability)
+            P("Netskope", $"Disponibilidade — {svc}", $"{N(av, "0.##")}%", "≥ 99,5%", St(av, 99.5, 97, false), "Tempo conectado sobre o tempo em que a máquina estava ativa no período do log.");
         var drops = r.NpaSessions.Where(s => s.End != null && !s.Expected).ToList();
         if (r.NpaSessions.Count > 0)
         {
@@ -1407,7 +1416,7 @@ public sealed class TacInsights
         Q("Há outros softwares ou configurações interferindo?", others.Count > 0 ? string.Join("; ", others) + "." : "Nada detectado.");
 
         var perf = r.Performance.Where(p => p.Status is "crítico" or "atenção").Select(p => $"{p.Name}: {p.Value}").Take(4).ToList();
-        Q("Como está o desempenho da máquina?", perf.Count > 0 ? string.Join("; ", perf) + "." : "Sem sinais de sobrecarga nos logs.");
+        Q("Como está o desempenho da máquina?", perf.Count > 0 ? string.Join("; ", perf) + "." : "Sem sinais de sobrecarga nos logs" + (r.HasTelemetry ? "." : " (o pacote não traz série contínua de CPU/memória/Wi-Fi)."));
 
         Q("O que os logs cobrem?", string.Join("; ", r.Coverage.Where(c => !c.Source.StartsWith("Outros", StringComparison.Ordinal)).Take(5).Select(c => $"{c.Source.Split(' ')[0]} {c.First:dd/MM HH:mm}–{c.Last:dd/MM HH:mm}")) + ".");
 

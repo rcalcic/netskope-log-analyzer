@@ -56,6 +56,34 @@ public partial class MainWindow
     private static string N(double v, string fmt = "0.#") => v.ToString(fmt, Br);
     private static string Tm(DateTime t) => t.ToString("dd/MM HH:mm:ss", CultureInfo.InvariantCulture);
 
+    /// <summary>Tabela leve (Grid) — evita bindings e funciona bem até algumas centenas de linhas.</summary>
+    private static Border Table(string[] headers, IEnumerable<string[]> rows, double[]? widths = null, int max = 400)
+    {
+        var g = new Grid();
+        for (var c = 0; c < headers.Length; c++)
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = widths != null && c < widths.Length && widths[c] > 0 ? new GridLength(widths[c]) : new GridLength(1, GridUnitType.Star) });
+        void Row(string[] cells, bool header, int r)
+        {
+            g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            for (var c = 0; c < headers.Length; c++)
+            {
+                var tb = new TextBlock
+                {
+                    Text = c < cells.Length ? cells[c] : "", FontSize = header ? 12 : 13, FontWeight = header ? FontWeights.SemiBold : FontWeights.Normal,
+                    Foreground = header ? Mute : Ink, TextWrapping = TextWrapping.Wrap, Padding = new Thickness(6, 5, 6, 5),
+                };
+                var cell = new Border { BorderBrush = LineBrush, BorderThickness = new Thickness(0, 0, 0, 1), Child = tb, Background = header ? Soft : White };
+                Grid.SetRow(cell, r); Grid.SetColumn(cell, c);
+                g.Children.Add(cell);
+            }
+        }
+        Row(headers, true, 0);
+        var i = 1;
+        foreach (var row in rows) { if (i > max) break; Row(row, false, i++); }
+        if (i == 1) { Row(new[] { "— sem dados —" }, false, 1); }
+        return new Border { BorderBrush = LineBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), ClipToBounds = true, Child = g, Margin = new Thickness(0, 0, 0, 12) };
+    }
+
     private IEnumerable<MetricSeries> SeriesStarting(params string[] prefixes) =>
         _result!.Series.Values.Where(s => s.Points.Count > 0 && prefixes.Any(p => s.Key.Equals(p, StringComparison.OrdinalIgnoreCase) || s.Key.StartsWith(p + ":", StringComparison.OrdinalIgnoreCase)))
             .OrderBy(s => s.Key, StringComparer.OrdinalIgnoreCase);
@@ -95,6 +123,75 @@ public partial class MainWindow
         return Card(sp);
     }
 
+    private UIElement BaselineTable(params string[] groups)
+    {
+        var rows = _result!.Series.Values.Where(s => s.Stats != null && groups.Contains(s.Group) && !s.Key.StartsWith("flows.", StringComparison.Ordinal))
+            .OrderBy(s => s.Group).ThenBy(s => s.Label)
+            .Select(s =>
+            {
+                var st = s.Stats!;
+                var bad = s.Crit != null && st.PctCrit > 5 ? "crítico" : s.Warn != null && st.PctWarn > 10 ? "atenção" : s.Warn != null ? "normal" : "—";
+                return new[] { s.Label, s.Source, st.Count.ToString("N0", Br), N(st.Min), N(st.P50), N(st.P95), N(st.Max), s.Unit, s.Warn != null ? N(st.PctWarn, "0") + "%" : "—", bad };
+            });
+        return Table(new[] { "Métrica", "Fonte", "Amostras", "Mín.", "Mediana", "p95/p5", "Máx.", "Unid.", "% em atenção", "Situação" }, rows,
+            new double[] { 0, 110, 80, 70, 75, 75, 70, 60, 95, 85 });
+    }
+
+    private UIElement AnomalyList(params string[] groups)
+    {
+        var list = _result!.Anomalies.Where(a => groups.Contains(a.Group)).OrderByDescending(a => a.Critical).ThenBy(a => a.Start).Take(40)
+            .Select(a => new[] { Tm(a.Start) + (a.End > a.Start ? " → " + a.End.ToString("HH:mm:ss", CultureInfo.InvariantCulture) : ""), a.Label, $"{N(a.Peak)} {a.Unit}", $"{N(a.Reference)} {a.Unit}", a.Critical ? "crítico" : "fora do padrão" });
+        return Table(new[] { "Quando", "Métrica", "Pico", "Normal (mediana)", "Tipo" }, list, new double[] { 190, 0, 110, 130, 110 });
+    }
+
+    // ================================================================= Resumo: indicadores v3
+
+    private UIElement SummaryKpis()
+    {
+        var r = _result!;
+        var wrap = new WrapPanel { Margin = new Thickness(0, 18, 0, 0) };
+        void Tile(string big, string label, Brush color, string tip, TabItem target)
+        {
+            var sp = new StackPanel();
+            sp.Children.Add(T(big, 30, FontWeights.Bold, color, wrap: false));
+            sp.Children.Add(T(label, 13, fg: Mute));
+            var b = new Border { Background = Soft, CornerRadius = new CornerRadius(14), Padding = new Thickness(16, 12, 16, 12), Margin = new Thickness(0, 0, 10, 10), MinWidth = 170, MaxWidth = 380, Child = sp, Cursor = Cursors.Hand, ToolTip = tip };
+            b.MouseLeftButtonUp += (_, _) => Tabs.SelectedItem = target;
+            wrap.Children.Add(b);
+        }
+        if (r.Score is double sc)
+            Tile($"{sc:0}", "Experience Score (" + ExperienceScore.Band(sc) + (r.ScoreMissing != null ? ", parcial" : "") + ")", sc <= 30 ? Red : sc <= 70 ? AmberText : Green, "0–100, como o DEM. Clique para ver os componentes.", TabPerformance);
+        var crit = r.Incidents.Count(i => i.Severity == Severity.Critical);
+        Tile(r.Incidents.Count.ToString(CultureInfo.InvariantCulture), r.Incidents.Count == 1 ? "incidente" : $"incidentes ({crit} crítico(s))", r.Incidents.Count == 0 ? Green : crit > 0 ? Red : AmberText, "Clique para ver horário e causa raiz.", TabIncidents);
+        foreach (var (svc, av) in r.Availability)
+            Tile($"{av:0.#}%", $"{svc} conectado", av >= 99 ? Green : av >= 90 ? AmberText : Red, "Tempo com o túnel conectado no período dos logs.", TabNetwork);
+        var main = r.Incidents.OrderBy(i => i.Severity).ThenByDescending(i => i.Duration).FirstOrDefault();
+        if (main?.Causes.FirstOrDefault() is Cause c)
+            Tile(c.Category, "Causa raiz principal: " + c.Title.ToLowerInvariant() + $" ({c.Confidence:0}%)", Ink, $"{main.Title} em {Tm(main.Start)}", TabIncidents);
+        if (!r.HasTelemetry)
+        {
+            var note = Notice("O pacote de logs traz só fotos pontuais de CPU, memória, disco e Wi-Fi (do momento em que foi salvo). Desempenho e causa raiz usam os sinais registrados pelo próprio Netskope Client — veja a aba Desempenho.", AmberText, AmberBg);
+            var sp = new StackPanel(); sp.Children.Add(wrap); sp.Children.Add(note);
+            return sp;
+        }
+        return wrap;
+    }
+
+    // ================================================================= Incidentes
+
+    private void RenderIncidents()
+    {
+        var r = _result!;
+        var p = IncidentsPanel;
+        p.Children.Clear();
+        p.Children.Add(T("Incidentes e causa raiz", 24, FontWeights.Bold));
+        p.Children.Add(Sub("Cada incidente traz o horário, o impacto, a causa raiz mais provável (com grau de confiança) e as evidências que levaram a ela. As causas são avaliadas nos 5 minutos anteriores ao início: Wi-Fi, troca de rede, latência/perda, DNS, recursos do dispositivo, suspensão, reinício do serviço, ação do usuário e bloqueio do tenant."));
+        if (!r.HasTelemetry) p.Children.Add(Notice("A causa raiz se baseia nos logs do Netskope Client: a confiança é menor para Wi-Fi e recursos da máquina, que o pacote registra só no momento da coleta.", AmberText, AmberBg));
+        if (r.Incidents.Count == 0) { p.Children.Add(Notice("Nenhum incidente detectado no período analisado.", Green, GreenBg)); TabIncidents.Header = "Incidentes (0)"; return; }
+        TabIncidents.Header = $"Incidentes ({r.Incidents.Count})";
+        foreach (var inc in r.Incidents.OrderBy(i => i.Start)) p.Children.Add(IncidentCard(inc));
+    }
+
     private UIElement IncidentCard(Incident inc)
     {
         var (fg, bg) = SevColors(inc.Severity);
@@ -107,36 +204,49 @@ public partial class MainWindow
 
         var tags = new StackPanel { Orientation = Orientation.Horizontal };
         tags.Children.Add(Pill(Report.SeverityLabel(inc.Severity), fg, bg));
-        tags.Children.Add(T($"{Tm(inc.Start)} → {inc.End:HH:mm:ss}  ·  {TelemetryParser.Fmt(inc.Duration)}  ·  {inc.Kind}", 12.5, fg: Mute, wrap: false));
+        tags.Children.Add(T($"{Tm(inc.Start)} → {inc.End:HH:mm:ss}  ·  duração {TelemetryParser.Fmt(inc.Duration)}  ·  {inc.Kind}", 12.5, fg: Mute, wrap: false));
+        if (inc.InFocusWindow) tags.Children.Add(Pill("◎ perto do horário informado", Theme.OnAccent, Theme.Accent));
         sp.Children.Add(tags);
-        if (inc.Impact.Length > 0) sp.Children.Add(T(inc.Impact, 14, margin: new Thickness(0, 6, 0, 0)));
+        sp.Children.Add(T(inc.Title, 18, FontWeights.Bold, margin: new Thickness(0, 6, 0, 2)));
+        if (inc.Impact.Length > 0) sp.Children.Add(T(inc.Impact, 14, fg: Ink));
 
-        if (inc.Causes.FirstOrDefault() is Cause top && top.Category != "Indeterminado")
+        if (inc.Causes.FirstOrDefault() is Cause top)
         {
             var box = new StackPanel();
-            box.Children.Add(T($"Causa provável · confiança {Confidence(top.Confidence)}", 12.5, FontWeights.SemiBold, Green));
-            box.Children.Add(T(top.Title, 15.5, FontWeights.Bold, margin: new Thickness(0, 2, 0, 4)));
-            box.Children.Add(T("Por quê: " + top.Evidence, 13.5));
+            var head = new DockPanel();
+            var conf = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            var barBg = new Border { Width = 140, Height = 10, Background = White, CornerRadius = new CornerRadius(5), BorderBrush = LineBrush, BorderThickness = new Thickness(1) };
+            barBg.Child = new Border { Width = 1.38 * top.Confidence, HorizontalAlignment = HorizontalAlignment.Left, Background = top.Confidence >= 70 ? Green : top.Confidence >= 40 ? Amber : Gray, CornerRadius = new CornerRadius(5) };
+            conf.Children.Add(barBg);
+            conf.Children.Add(T($"  {top.Confidence:0}% de confiança", 12.5, FontWeights.SemiBold, wrap: false));
+            DockPanel.SetDock(conf, Dock.Right);
+            head.Children.Add(conf);
+            head.Children.Add(T("Causa raiz provável", 13, FontWeights.SemiBold, Green));
+            box.Children.Add(head);
+            var title = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 2) };
+            title.Children.Add(Pill(top.Category, Green, White));
+            title.Children.Add(T(top.Title, 16, FontWeights.Bold, wrap: true));
+            box.Children.Add(title);
+            box.Children.Add(T("Evidência: " + top.Evidence, 13.5));
             box.Children.Add(T("O que fazer: " + top.Recommendation, 13.5, margin: new Thickness(0, 4, 0, 0)));
             var fk = top.FindingKey ?? inc.FindingKey;
             if (fk != null && _result!.Findings.FirstOrDefault(x => x.Key == fk) is Finding fnd)
             {
-                var b = new Button { Content = "Ver como resolver", Style = (Style)FindResource("Small"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
+                var b = new Button { Content = "Ver resolução passo a passo", Style = (Style)FindResource("Small"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
                 b.Click += (_, _) => ShowFinding(fnd);
                 box.Children.Add(b);
             }
-            sp.Children.Add(new Border { BorderBrush = Green, BorderThickness = new Thickness(1.5), Background = GreenBg, CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 10, 14, 12), Margin = new Thickness(0, 10, 0, 0), Child = box });
+            sp.Children.Add(new Border { BorderBrush = Green, BorderThickness = new Thickness(2), Background = GreenBg, CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 10, 14, 12), Margin = new Thickness(0, 10, 0, 0), Child = box });
         }
-        else sp.Children.Add(T("Os logs não mostram a causa: nada de anormal na rede, no DNS, na máquina ou no tenant nos 5 minutos anteriores.", 13.5, fg: Mute, margin: new Thickness(0, 8, 0, 0)));
         if (inc.Causes.Count > 1)
         {
-            sp.Children.Add(H4("Outras hipóteses"));
-            foreach (var c in inc.Causes.Skip(1).Where(c => c.Category != "Indeterminado"))
-                sp.Children.Add(T($"•  {c.Title} (confiança {Confidence(c.Confidence)}). {c.Evidence}", 13));
+            sp.Children.Add(H4("Outras hipóteses avaliadas"));
+            foreach (var c in inc.Causes.Skip(1))
+                sp.Children.Add(T($"•  {c.Title} — {c.Confidence:0}% ({c.Category}). {c.Evidence}", 13));
         }
         if (inc.Evidence.Count > 0)
         {
-            sp.Children.Add(H4("O que os logs registraram (5 min antes até o fim)"));
+            sp.Children.Add(H4("Linha do tempo do incidente (5 min antes até o fim)"));
             sp.Children.Add(new TextBox
             {
                 Text = string.Join(Environment.NewLine, inc.Evidence.Select(e => $"{Tm(e.Time)}  [{e.Source}]  {e.Text}")),
@@ -144,7 +254,193 @@ public partial class MainWindow
                 TextWrapping = TextWrapping.NoWrap, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             });
         }
-        return new Border { BorderBrush = inc.InFocusWindow ? Theme.Accent : LineBrush, BorderThickness = new Thickness(inc.InFocusWindow ? 2 : 1), CornerRadius = new CornerRadius(12), Background = White, Margin = new Thickness(0, 0, 0, 6), ClipToBounds = true, Child = grid };
+        return new Border { BorderBrush = inc.InFocusWindow ? Theme.Accent : LineBrush, BorderThickness = new Thickness(inc.InFocusWindow ? 2 : 1), CornerRadius = new CornerRadius(12), Background = White, Margin = new Thickness(0, 0, 0, 14), ClipToBounds = true, Child = grid };
+    }
+
+    // ================================================================= Experiência
+
+    private void RenderExperience()
+    {
+        var r = _result!;
+        var p = ExperiencePanel;
+        p.Children.Clear();
+        p.Children.Add(T("Experience Score", 24, FontWeights.Bold));
+        p.Children.Add(Sub("Nota de 0 a 100 a cada 5 minutos, no modelo do Netskope DEM: Dispositivo (CPU, memória, disco, Wi-Fi), Rede (latência, perda, jitter, DNS e latência até o POP), Netskope (túnel conectado e falhas com o tenant) e Aplicação (testes HTTP). Componentes sem dados ficam de fora; o pior componente limita a nota. Faixas: 0–30 ruim, 31–70 regular, 71–100 bom."));
+        if (r.Scores.Count == 0) { p.Children.Add(Notice("Não há dados suficientes para calcular o score.", AmberText, AmberBg)); return; }
+        if (r.ScoreMissing != null)
+            p.Children.Add(Notice($"Score parcial: sem dados de {r.ScoreMissing}. A nota usa só os componentes medidos" + (r.HasTelemetry ? "." : " — o pacote de logs não mede CPU, memória, Wi-Fi nem testes de aplicação continuamente."), AmberText, AmberBg));
+        var sc = r.Score ?? 0;
+        var color = sc <= 30 ? Red : sc <= 70 ? AmberText : Green;
+
+        var top = new WrapPanel();
+        var big = new StackPanel { Margin = new Thickness(0, 0, 30, 10) };
+        big.Children.Add(T($"{sc:0}", 72, FontWeights.Bold, color, wrap: false));
+        big.Children.Add(T(ExperienceScore.Band(sc) + $" · média de {r.Scores.Count} janelas de 5 min", 14, fg: Mute));
+        top.Children.Add(big);
+        int good = r.Scores.Count(s => s.Score > 70), fair = r.Scores.Count(s => s.Score > 30 && s.Score <= 70), poor = r.Scores.Count(s => s.Score <= 30);
+        var dist = new StackPanel { Margin = new Thickness(0, 10, 30, 10), MinWidth = 260 };
+        dist.Children.Add(T("Distribuição do tempo", 13, FontWeights.SemiBold, Mute));
+        foreach (var (label, n, b) in new[] { ("Bom", good, Green), ("Regular", fair, Amber), ("Ruim", poor, Red) })
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
+            var pct = 100.0 * n / r.Scores.Count;
+            var lab = T($"{label}  {pct:0}%", 13, wrap: false); lab.Width = 110; DockPanel.SetDock(lab, Dock.Left); row.Children.Add(lab);
+            var bar = new Border { Background = Soft, Height = 12, CornerRadius = new CornerRadius(6), Width = 180 };
+            bar.Child = new Border { Background = b, Width = 1.8 * pct, HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new CornerRadius(6) };
+            row.Children.Add(bar);
+            dist.Children.Add(row);
+        }
+        top.Children.Add(dist);
+        var comps = new WrapPanel { Margin = new Thickness(0, 10, 0, 10) };
+        void Comp(string name, Func<ScoreWindow, double?> sel, string hint)
+        {
+            var vals = r.Scores.Select(sel).Where(v => v != null).Select(v => v!.Value).ToList();
+            var spc = new StackPanel();
+            spc.Children.Add(T(vals.Count > 0 ? $"{vals.Average():0}" : "—", 28, FontWeights.Bold, vals.Count == 0 ? Gray : vals.Average() <= 30 ? Red : vals.Average() <= 70 ? AmberText : Green, wrap: false));
+            spc.Children.Add(T(name, 13, FontWeights.SemiBold));
+            spc.Children.Add(T(vals.Count > 0 ? $"pior: {vals.Min():0}" : hint, 11.5, fg: Mute));
+            comps.Children.Add(new Border { Background = Soft, CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 10, 0), Width = 160, Child = spc });
+        }
+        Comp("Dispositivo", s => s.Device, "sem telemetria");
+        Comp("Rede", s => s.Network, "sem medições");
+        Comp("Netskope", s => s.Netskope, "sem eventos");
+        Comp("Aplicação", s => s.App, "sem testes HTTP");
+        top.Children.Add(comps);
+        p.Children.Add(top);
+
+        MetricSeries Mk(string key, string label, Func<ScoreWindow, double?> sel)
+        {
+            var s = new MetricSeries { Key = key, Label = label, Unit = "", Group = "Experiência", HigherIsWorse = false, Warn = 70, Crit = 30 };
+            foreach (var w in r.Scores) if (sel(w) is double v) s.Points.Add(new MetricPoint(w.Start, v));
+            return s;
+        }
+        var chart = new List<MetricSeries> { Mk("score", "Experience Score", w => w.Score), Mk("dev", "Dispositivo", w => w.Device), Mk("net", "Rede", w => w.Network), Mk("ns", "Netskope", w => w.Netskope), Mk("app", "Aplicação", w => w.App) }.Where(s => s.Points.Count > 0);
+        p.Children.Add(ChartBlock("Score ao longo do tempo", chart, "Faixas coloridas = incidentes. Linhas tracejadas: 70 (bom) e 30 (ruim).", 220, 0, 100));
+
+        p.Children.Add(H2("Piores momentos"));
+        p.Children.Add(Table(new[] { "Janela", "Score", "Dispositivo", "Rede", "Netskope", "Aplicação", "O que pesou" },
+            r.Scores.OrderBy(s => s.Score).Take(12).Select(s => new[] { $"{Tm(s.Start)} → {s.End:HH:mm}", $"{s.Score:0}", Fmt(s.Device), Fmt(s.Network), Fmt(s.Netskope), Fmt(s.App), s.Notes }),
+            new double[] { 190, 60, 90, 70, 80, 85, 0 }));
+        foreach (var g in r.DataGaps) p.Children.Add(Notice(g, AmberText, AmberBg));
+        static string Fmt(double? v) => v is double d ? d.ToString("0", CultureInfo.InvariantCulture) : "—";
+    }
+
+    // ================================================================= Dispositivo
+
+    private void RenderDevice() => RenderDeviceV5();
+
+    // ================================================================= Rede
+
+    private void RenderNetwork()
+    {
+        var r = _result!;
+        var p = NetworkPanel;
+        p.Children.Clear();
+        p.Children.Add(T("Rede e Netskope", 24, FontWeights.Bold));
+        p.Children.Add(Sub("Disponibilidade do túnel, latência até os POPs (medida pelo próprio Netskope Client na seleção de gateway), sessões do Private Access, IP de saída, DNS e capturas de pacotes do pacote de logs."));
+
+        if (r.Availability.Count > 0 || r.States.Count > 0)
+        {
+            p.Children.Add(H2("Disponibilidade do túnel", new Thickness(0, 6, 0, 6)));
+            p.Children.Add(Table(new[] { "Serviço", "Estado", "Início", "Fim", "Duração" },
+                r.States.OrderBy(s => s.Start).Select(s => new[] { s.Service, s.State, Tm(s.Start), Tm(s.End), TelemetryParser.Fmt(s.Duration) }), new double[] { 140, 0, 150, 150, 110 }));
+            foreach (var (svc, av) in r.Availability) p.Children.Add(Sub($"{svc}: conectado {av:0.#}% do tempo coberto pelos logs."));
+        }
+
+        if (r.Pops.Count > 0)
+        {
+            p.Children.Add(H2("POPs Netskope (latência medida pelo cliente)"));
+            p.Children.Add(Table(new[] { "Serviço", "POP", "IP", "Medições", "Mín. (ms)", "Média (ms)", "Máx. (ms)", "Última", "Em" },
+                r.Pops.Select(x => new[] { x.Service, x.Pop, x.Ip ?? "—", x.Samples.ToString(CultureInfo.InvariantCulture), N(x.Min, "0"), N(x.Avg, "0"), N(x.Max, "0"), N(x.Last, "0"), Tm(x.LastTime) }),
+                new double[] { 110, 110, 130, 80, 80, 85, 80, 70, 150 }));
+            var bestPop = r.Pops.GroupBy(x => x.Service).Select(g => $"{g.Key}: {g.OrderBy(x => x.Avg).First().Pop} ({g.OrderBy(x => x.Avg).First().Avg:0} ms)");
+            p.Children.Add(Sub("POP mais rápido: " + string.Join(" · ", bestPop) + (r.Facts.PopNpa != null ? $" · POP NPA escolhido: {r.Facts.PopNpa}" : "")));
+        }
+        void Chart(string title, string? sub, params string[] keys) { var s = SeriesStarting(keys).ToList(); if (s.Count > 0) p.Children.Add(ChartBlock(title, s, sub)); }
+        Chart("Latência até o melhor POP", "Menor latência em cada rodada de medição do GSLB.", "pop.best");
+        Chart("Latência por POP", null, "pop.rtt");
+        Chart("Latência (ping)", "Gateway local e Internet.", "ping.rtt");
+        Chart("Perda de pacotes", null, "ping.loss");
+        Chart("Jitter", null, "ping.jitter");
+        Chart("Conexão TCP até os POPs", "Tempo para abrir conexão TCP 443 até os gateways Netskope.", "tcp.connect");
+        Chart("Resolução DNS", null, "dns.ms");
+        Chart("Tráfego de rede da máquina", null, "net.rx", "net.tx");
+
+        foreach (var path in r.Paths.GroupBy(x => x.Target).Select(g => g.OrderByDescending(x => x.Time).First()))
+        {
+            p.Children.Add(H2($"Caminho até {path.Target}"));
+            var segs = path.Hops.Where(h => h.RttMs != null).GroupBy(h => h.Segment).Select(g => $"{g.Key}: até {g.Max(h => h.RttMs):0} ms");
+            p.Children.Add(Sub($"Traceroute de {Tm(path.Time)} ({r.Paths.Count(x => x.Target == path.Target)} medições no período). " + string.Join(" → ", segs)));
+            p.Children.Add(Table(new[] { "Salto", "Endereço", "Latência", "Trecho" },
+                path.Hops.Select(h => new[] { h.Ttl.ToString(CultureInfo.InvariantCulture), h.Address ?? "*", h.RttMs is double ms ? $"{ms:0} ms" : "—", h.Segment }), new double[] { 70, 200, 110, 0 }));
+        }
+
+        if (r.EgressHistory.Count > 0)
+        {
+            p.Children.Add(H2("IP de saída (egress)"));
+            p.Children.Add(Table(new[] { "Desde", "IP de saída" }, r.EgressHistory.Select(e => new[] { Tm(e.Key), e.Value }), new double[] { 180, 0 }));
+        }
+        foreach (var snap in r.Snapshots.Where(s => s.Interfaces.Count > 0 || s.ConnectionStates.Count > 0).Take(2))
+        {
+            p.Children.Add(H2("Interfaces — " + snap.Source));
+            if (snap.Interfaces.Count > 0)
+                p.Children.Add(Table(new[] { "Interface", "Estado", "Detalhe" }, snap.Interfaces.Select(i => new[] { i.Name, i.State, i.Detail }), new double[] { 200, 220, 0 }));
+            if (snap.DefaultGateway != null || r.Facts.Dns != null) p.Children.Add(Sub($"Gateway padrão: {snap.DefaultGateway ?? "—"} · DNS: {r.Facts.Dns ?? "—"}"));
+            if (snap.ConnectionStates.Count > 0) p.Children.Add(Sub("Conexões TCP: " + string.Join(" · ", snap.ConnectionStates.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} {kv.Value}"))));
+        }
+        NetworkTacSections(p);
+        p.Children.Add(H2("Baseline"));
+        p.Children.Add(BaselineTable(MetricCatalog.Network, MetricCatalog.Netskope));
+        p.Children.Add(H2("Anomalias"));
+        p.Children.Add(AnomalyList(MetricCatalog.Network, MetricCatalog.Netskope));
+    }
+
+    // ================================================================= Aplicações
+
+    private void RenderApps()
+    {
+        var r = _result!;
+        var p = AppsPanel;
+        p.Children.Clear();
+        p.Children.Add(T("Aplicações e tráfego", 24, FontWeights.Bold));
+        p.Children.Add(Sub("O tráfego que o Netskope Client registrou por processo e destino: tunelado para inspeção, em bypass (exceções) e UDP/QUIC bloqueado."));
+
+        var probes = SeriesStarting("http.ttfb").ToList();
+        if (probes.Count > 0)
+        {
+            p.Children.Add(ChartBlock("Tempo até o 1º byte (TTFB)", probes, "Inclui o tempo de inspeção do Netskope quando o tráfego é tunelado."));
+            p.Children.Add(ChartBlock("Tempo total da requisição", SeriesStarting("http.total")));
+            var labels = probes.Select(s => MetricCatalog.Split(s.Key).Target!).ToList();
+            p.Children.Add(Table(new[] { "Aplicação", "DNS", "TCP", "TLS", "1º byte", "Total", "Total p95", "Falhas" },
+                labels.Select(l =>
+                {
+                    string Med(string k) => _result.Series.TryGetValue($"http.{k}:{l}", out var s) && s.Stats is BaselineStats st ? $"{st.P50:0} ms" : "—";
+                    var p95 = _result.Series.TryGetValue($"http.total:{l}", out var t) && t.Stats is BaselineStats ts ? $"{ts.P95:0} ms" : "—";
+                    var fails = _result.Events.Count(e => e.Label == "Falha no teste HTTP" && e.Detail.StartsWith(l, StringComparison.OrdinalIgnoreCase));
+                    return new[] { l, Med("dns"), Med("tcp"), Med("tls"), Med("ttfb"), Med("total"), p95, fails.ToString(CultureInfo.InvariantCulture) };
+                }), new double[] { 0, 80, 80, 80, 90, 90, 90, 70 }));
+            p.Children.Add(Sub("Valores = mediana por fase."));
+        }
+
+        var flows = SeriesStarting("flows.tunnel", "flows.bypass", "flows.udpblock").ToList();
+        if (flows.Count > 0) p.Children.Add(ChartBlock("Tráfego registrado pelo Netskope Client", flows));
+        if (r.Apps.Count > 0)
+        {
+            p.Children.Add(H2("Por processo"));
+            p.Children.Add(Table(new[] { "Processo", "Destinos", "Tunelados", "Bypass", "UDP/QUIC bloqueado" },
+                r.Apps.GroupBy(a => a.Process).Select(g => (g.Key, Hosts: g.Count(), Tun: g.Sum(a => a.Tunneled), Byp: g.Sum(a => a.Bypassed), Udp: g.Sum(a => a.BlockedUdp)))
+                    .OrderByDescending(x => x.Tun + x.Byp + x.Udp).Take(20)
+                    .Select(x => new[] { x.Key, x.Hosts.ToString(CultureInfo.InvariantCulture), x.Tun.ToString("N0", Br), x.Byp.ToString("N0", Br), x.Udp.ToString("N0", Br) }),
+                new double[] { 0, 90, 110, 90, 150 }));
+            if (r.Apps.Any(a => a.BlockedUdp > 0))
+                p.Children.Add(Sub("UDP/QUIC bloqueado é o comportamento padrão do Netskope para forçar o tráfego por TCP/TLS (inspecionável). Só é problema se a aplicação depender de UDP — nesse caso crie uma exceção."));
+            p.Children.Add(H2("Por destino"));
+            p.Children.Add(Table(new[] { "Processo", "Destino", "Tunelados", "Bypass", "UDP bloq.", "Primeiro", "Último" },
+                r.Apps.Take(300).Select(a => new[] { a.Process, a.Host, a.Tunneled.ToString("N0", Br), a.Bypassed.ToString("N0", Br), a.BlockedUdp.ToString("N0", Br), Tm(a.First), Tm(a.Last) }),
+                new double[] { 130, 0, 85, 70, 80, 140, 140 }));
+        }
+        p.Children.Add(H2("Baseline"));
+        p.Children.Add(BaselineTable(MetricCatalog.Apps));
     }
 
     // ================================================================= Configurações

@@ -93,6 +93,7 @@ public sealed class HistoryStore
             Verdict = Report.Verdict(r),
             Critical = r.Count(Severity.Critical),
             Warning = r.Count(Severity.Warning),
+            Score = r.Score is double sc ? (int)Math.Round(sc) : null,
             NpaDrops = r.NpaSessions.Count(s => s.End != null && !s.Expected),
             TunnelDrops = r.Findings.FirstOrDefault(f => f.Key == "tundown")?.Count ?? 0,
             Symptoms = r.Options.Symptoms.Count > 0 ? string.Join(",", r.Options.Symptoms) : null,
@@ -130,6 +131,7 @@ public sealed class HistoryStore
         if (prev.Version != current.Version && prev.Version != null && current.Version != null)
             cmp.Changes.Add($"Versão do cliente: {prev.Version} → {current.Version}");
         if (prev.Os != current.Os && prev.Os != null && current.Os != null) cmp.Changes.Add($"Sistema: {prev.Os} → {current.Os}");
+        if (prev.Score is int a && current.Score is int b && Math.Abs(a - b) >= 5) cmp.Changes.Add($"Experience Score: {a} → {b}");
         if (prev.Critical != current.Critical) cmp.Changes.Add($"Problemas críticos: {prev.Critical} → {current.Critical}");
         return cmp;
     }

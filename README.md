@@ -8,20 +8,21 @@ Aplicativo **nativo para Windows** (C#/.NET 8, WPF) que analisa o pacote de logs
 
 ## O que o app mostra
 
-O resultado fica num **menu lateral com oito seções**. Toda tabela ordena por coluna (datas, durações e números pelo valor), permite selecionar linhas e copiar com Ctrl+C ou pelo botão direito; as listas longas têm busca.
-
-| Seção | Conteúdo |
+| Aba | Conteúdo |
 |---|---|
-| **Diagnóstico** | Veredito, usuário/máquina/versão/tenant em destaque, **relato do usuário** (sintomas, site e horário verificados neste pacote), **problemas atuais agrupados por tema** com significado, **como resolver**, comandos prontos e documentação oficial; informativos, histórico e ruído conhecido ficam recolhidos. Ao lado: estado dos túneis no fim dos logs, comparação com o pacote anterior da mesma máquina e o resumo do caso. |
-| **Linha do tempo** | Incidentes (quedas e falhas que duraram) com a causa provável (confiança alta, média ou baixa) e as evidências; tabela com todos os eventos do cliente e gráfico de erros e alertas ao longo do tempo. |
-| **Private Access** | Sessões e quedas (POP, gateway, motivo, tempo até voltar), RTT e retransmissões do túnel e as **regras recebidas**: políticas, aplicações, destinos, portas, ação, última mudança, destinos acessados × regra que cobre e redes interceptadas, com busca. |
-| **Rede e túnel** | Estado do túnel, POPs e latência medida pelo cliente (GSLB), IP de saída, interfaces, DNS por interface, capturas `.pcap`, tráfego por processo e destino e o que fica fora do túnel (exceções e bypass On/Off Prem). |
-| **Máquina e usuário** | Identificação (e-mail, login, hostname, fabricante, modelo, série, IDs do Netskope, interfaces), pontos de atenção na máquina, recursos e processos na hora da coleta, **software que convive com o Netskope** e indicadores tirados dos logs (responsividade, rede, túnel). |
-| **Configuração** | Configuração efetiva traduzida (cliente, steering, on-prem, fail-close, permissões) e **todas as chaves de todos os arquivos** de configuração (segredos mascarados), com busca. |
-| **Pacote** | Período coberto por cada log, arquivos lidos, lacunas e mensagens sem padrão conhecido (com pesquisa na documentação). |
-| **Explorador de logs** | Busca em todas as linhas, por nível e por arquivo. |
+| **Resumo** | **Usuário e máquina** (e-mail registrado, login do sistema, hostname, fabricante, modelo, série, IDs do Netskope, interfaces e IPs, forma de registro), veredito, **Experience Score** (0–100), incidentes, disponibilidade do túnel, causa principal, versão do cliente, tenant, steering, POP, IP de saída e principais pontos. |
+| **Políticas** | Tudo o que o tenant entregou à máquina/usuário: regras do Private Access (políticas, aplicações, destinos, portas, ação, última mudança, destinos acessados × regra que cobre), exceções e bypass do steering On/Off Prem, client config traduzida e todos os arquivos de configuração chave a chave, com busca. |
+| **Incidentes** | Cada queda ou degradação com **horário de início e fim**, duração, impacto e **causas prováveis ranqueadas por confiança**, com as evidências (linhas de log e métricas) e a resolução passo a passo. |
+| **Experiência e desempenho** | Score por janela de 5 min dividido em Dispositivo, Rede, Netskope e Aplicação, com o gargalo de cada período. Também traz as métricas no estilo do DEM tiradas só dos logs: atraso das tarefas do cliente (responsividade da máquina), travamentos internos, suspensões, processos que disputam CPU, mudanças de rede, NXDOMAIN, RTT e retransmissões até o POP do Private Access, quedas e tempo de reconexão. |
+| **Linha do tempo** | Serviço, registro, túnel conectado/derrubado, desativação pelo usuário, troca de rede/IP de saída/POP, eventos de energia e gráfico de erros por minuto. |
+| **Diagnóstico** | ~50 padrões conhecidos (Crítico, Atenção, Informativo, Ruído) com significado, **como resolver**, comandos prontos e documentação oficial. |
+| **Dispositivo** | Pontos de atenção na máquina identificados nos logs (CPU/memória altas, processo dominante, disco cheio, VPN concorrente, CA fora do sistema…), identificação da máquina e do Netskope instalado, recursos na hora da coleta, processos que mais pesam e **software que convive com o Netskope** (EDR, outras VPNs, contêineres, gestão de TI, acesso remoto, chamadas, navegadores). |
+| **Rede** | Disponibilidade por túnel, latência até os POPs medida pelo próprio cliente (GSLB), POP mais rápido, histórico de IP de saída, ping/perda/jitter, DNS, TCP até o POP e traceroute. |
+| **Aplicações** | Tráfego que o cliente registrou por processo e destino: tunelado, bypass e UDP/QUIC bloqueado. |
+| **Configuração** | Configuração efetiva traduzida: steering, detecção on-prem (e por que a máquina está On/Off Prem), exceções, apps com certificado fixo, fail-close, permissões do usuário, licença DEM, postura. |
+| **Pacote / Explorador** | **Pacote**: arquivos lidos, período coberto, lacunas e mensagens sem padrão conhecido. **Explorador**: busca em todas as linhas. |
 
-**Calibração:** falhas logo depois de ligar, voltar da suspensão, trocar de rede ou reiniciar o serviço não contam como problema; falhas do canal de controle (configuração, API, DNS, GSLB) nunca são críticas e, quando esporádicas ao longo de dias de log, viram informativo; períodos com a máquina suspensa ou desligada não contam como queda.
+No **Resumo**, o app responde às perguntas que o suporte faz primeiro (sintoma, desde quando, Internet ou Private Access, onde a máquina estava, o que mudou, o que interfere, desempenho, período coberto por cada log e próximo passo). Na aba **Rede** ficam as sessões do Private Access (POP, motivo de cada queda, tempo até reconectar), DNS e domínio de pesquisa por interface e o resumo das capturas `.pcap` do pacote (retransmissões, RST, SYN sem resposta, DNS, alertas TLS).
 
 O app também aponta, com passo a passo: mudanças de rede em excesso e sua origem (containers Docker, VMs, VPNs), domínio de pesquisa DNS sendo anexado a nomes públicos, redes locais sobrepostas às rotas do Private Access, agentes de segurança consumindo CPU, POP mais lento que o melhor disponível e reautenticação programada (separada das quedas reais).
 
@@ -53,9 +54,11 @@ O app analisa **pacotes de logs em repouso**: o usuário salva os logs do Netsko
 - **Linux:** `/opt/netskope/stagent/nsdiag -o ~/NetskopeLogs.zip`
 - **Windows (linha de comando):** `"C:\Program Files (x86)\Netskope\STAgent\nsdiag.exe" -o %USERPROFILE%\Desktop\NetskopeLogs.zip`
 
-**Só o que os logs permitem afirmar:** o pacote não traz séries contínuas de CPU, memória, disco e Wi-Fi (só a foto do momento em que foi salvo). Por isso o app não calcula nota de experiência nem disponibilidade; usa os sinais que o próprio cliente registra: latência até cada POP, RTT e retransmissões do túnel Private Access, estados dos túneis, motivo e duração de cada queda, IP de saída, mudanças de rede, NXDOMAIN, fluxos tunelados/bypass/bloqueados, atraso das tarefas periódicas do cliente, suspensões e a foto de processos.
+**Métricas no estilo do DEM, sem licença:** o pacote não traz séries contínuas de CPU, memória, disco e Wi-Fi (só a foto do momento em que foi salvo), mas o próprio cliente registra sinais ao longo do tempo que o app transforma em métricas: latência até cada POP, RTT e retransmissões do túnel Private Access, estados e disponibilidade dos túneis, motivo e duração de cada queda, IP de saída, mudanças de rede, NXDOMAIN, fluxos tunelados/bypass/bloqueados, atraso das tarefas periódicas do cliente (responsividade da máquina), suspensões e a foto de processos.
 
-A causa raiz cruza tudo pelo horário: para cada incidente avalia os 5 minutos anteriores e o primeiro minuto (troca de rede, mudanças de interface, perda/latência até o POP, falhas com o tenant, DNS, troca de POP, suspensão, ação do usuário, erro do cliente) e ordena as causas por confiança (alta, média ou baixa).
+A causa raiz cruza tudo pelo horário: para cada incidente avalia os 5 minutos anteriores e o primeiro minuto (troca de rede, mudanças de interface, perda/latência até o POP, falhas com o tenant, DNS, troca de POP, suspensão, ação do usuário, erro do cliente) e ordena as causas por confiança.
+
+**Experience Score:** média ponderada de Dispositivo (25%), Rede (30%), Netskope (25%) e Aplicação (20%), limitada pelo pior componente + 25 pontos. Faixas: até 30 *Ruim*, até 70 *Regular*, acima de 70 *Bom*. Quando um componente não tem dados no pacote, o score aparece como *parcial*.
 
 **Fuso horário:** os horários exibidos são os da máquina do usuário (o fuso registrado nos logs), inclusive os das capturas `.pcap`.
 
@@ -82,7 +85,7 @@ Uso: abra o app e arraste o `.zip` de logs para a janela (ou *Abrir pacote…*).
 
 ```
 NetskopeLogAnalyzer.sln
-src/NetskopeLogAnalyzer.Core/    motor (net8.0): parser, regras, calibração, métricas, snapshots, causa raiz, relatório
+src/NetskopeLogAnalyzer.Core/    motor (net8.0): parser, regras, métricas, snapshots, baseline, score, causa raiz, relatório
 src/NetskopeLogAnalyzer/         app WPF (net8.0-windows): interface, gráficos, atualização
 tools/NetskopeLogAnalyzer.Cli/   nla-cli: o mesmo motor na linha de comando (validação)
 tests/NetskopeLogAnalyzer.Tests/ xUnit com pacote de logs sintético
@@ -91,7 +94,7 @@ assets/                          ícones
 docs/LIBERACAO-TI.md             guia de liberação e implantação para o TI
 build.ps1                        testa e gera Setup.exe, portátil e SHA256SUMS.txt em dist\
 .github/workflows/release.yml    compila e testa a cada push; publica a release quando VERSION muda
-.github/workflows/smoke.yml      abre pacotes sintéticos e todas as seções num runner Windows, com capturas de tela
+.github/workflows/smoke.yml      abre pacotes sintéticos e todas as abas num runner Windows, com capturas de tela
 ```
 
 Requisitos: [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) e, para o `Setup.exe`, [Inno Setup 6](https://jrsoftware.org/isinfo.php).

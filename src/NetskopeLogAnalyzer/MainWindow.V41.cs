@@ -21,7 +21,7 @@ public partial class MainWindow
         };
         DockPanel.SetDock(copy, Dock.Right);
         head.Children.Add(copy);
-        head.Children.Add(T("Identificação", 22, FontWeights.Bold));
+        head.Children.Add(T("Usuário e máquina", 20, FontWeights.Bold));
         outer.Children.Add(head);
 
         if (r.Identity.Count == 0)
@@ -34,17 +34,9 @@ public partial class MainWindow
         var host = r.Identity.FirstOrDefault(i => i.Label == "Hostname")?.Value;
         var lead = string.Join("  ·  ", new[] { email, login is null ? null : "login " + login, host }.Where(s => !string.IsNullOrEmpty(s)));
         outer.Children.Add(T(lead.Length > 0 ? lead : "Usuário não identificado no pacote", 16, FontWeights.SemiBold, margin: new Thickness(0, 0, 0, 2)));
-        outer.Children.Add(Sub("Passe o mouse sobre um valor para ver de qual arquivo ele veio."));
+        outer.Children.Add(Sub("Tudo o que o pacote revela sobre quem é o usuário e qual é a máquina. Passe o mouse sobre um valor para ver de qual arquivo ele veio."));
 
-        var two = ActualWidth > 1250;
-        var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        if (two) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var cols = new[] { new StackPanel(), new StackPanel() };
-        Grid.SetColumn(cols[1], 1);
-        grid.Children.Add(cols[0]);
-        if (two) grid.Children.Add(cols[1]);
-        var n = 0;
+        var grid = new UniformGrid { Columns = ActualWidth > 1100 ? 2 : 1 };
         foreach (var g in r.Identity.GroupBy(i => i.Group))
         {
             var table = new Grid();
@@ -64,7 +56,7 @@ public partial class MainWindow
             var sp = new StackPanel();
             sp.Children.Add(T(g.Key, 15, FontWeights.Bold, margin: new Thickness(0, 0, 0, 6)));
             sp.Children.Add(table);
-            cols[two ? n++ % 2 : 0].Children.Add(Card(sp, new Thickness(0, 0, 10, 10)));
+            grid.Children.Add(Card(sp, new Thickness(0, 0, 10, 10)));
         }
         outer.Children.Add(grid);
         return outer;

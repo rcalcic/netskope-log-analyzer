@@ -22,11 +22,7 @@ public static class RootCause
         foreach (var s in r.States.Where(x => x.State != "Conectado" && x.State != "Habilitado" && x.Service is "Internet" or "Private Access"))
         {
             if (s.State is "Serviço parado" or "Reautenticando" or "Parado pelo cliente" || s.State.StartsWith("Sem atividade", StringComparison.Ordinal)) continue;
-            // quedas curtas ao ligar, retomar, trocar de rede ou reiniciar o serviço são esperadas
-            if (s.Duration < TimeSpan.FromMinutes(3) && !s.State.Contains("usuário") && Calibration.InWindow(r.TransitionWindows, s.Start)) continue;
-            if (s.Duration < TimeSpan.FromSeconds(30) && !s.State.Contains("usuário")) continue;
-            // desabilitar pelo usuário/admin é uma ação, não uma falha: nunca é crítico
-            var sev = s.State.Contains("usuário") || s.State.Contains("admin") ? Severity.Warning : s.Duration.TotalMinutes >= 5 ? Severity.Critical : Severity.Warning;
+            var sev = s.Duration.TotalMinutes >= 5 ? Severity.Critical : Severity.Warning;
             incidents.Add(new Incident
             {
                 Title = $"{s.Service}: {s.State.ToLowerInvariant()}", Start = s.Start, End = s.End, Severity = sev, Kind = "túnel",
@@ -42,20 +38,25 @@ public static class RootCause
             foreach (var (a, b, n) in Clusters(times, TimeSpan.FromMinutes(2)))
             {
                 if (n < min) continue;
-                // falhas do canal de controle só viram incidente quando duram
-                if (kind is "tenant" or "dns" && (b - a) < TimeSpan.FromMinutes(2)) continue;
                 incidents.Add(new Incident
                 {
                     Title = title, Start = a, End = b == a ? a.AddSeconds(30) : b, Kind = kind, FindingKey = findingKey,
-                    Severity = kind is "tenant" or "dns" ? ((b - a).TotalMinutes >= 15 ? Severity.Critical : Severity.Warning)
-                        : n >= 10 || (b - a).TotalMinutes >= 5 ? Severity.Critical : Severity.Warning,
-                    Impact = $"{n} falha(s) em {TelemetryParser.Fmt(b - a)}.", Hits = n,
+                    Severity = n >= 10 || (b - a).TotalMinutes >= 5 ? Severity.Critical : Severity.Warning,
+                    Impact = $"{n} falha(s) em {TelemetryParser.Fmt(b - a)}.",
                 });
             }
         }
         Bursts(TenantFailKeys, "Falhas de comunicação com o tenant Netskope", "tenant", "timeout", 3);
         Bursts(new[] { "dns" }, "Falhas de resolução DNS", "dns", "dns", 2);
         if (r.NpaSessions.Count == 0) Bursts(new[] { "npagw" }, "Private Access: conexão com o gateway caiu", "npa", "npagw", 1);
+
+        // 3) experiência ruim (janelas consecutivas com score <= 30)
+        foreach (var (a, b, n) in Clusters(r.Scores.Where(s => s.Score <= 30).Select(s => s.Start).ToList(), ExperienceScore.Window + TimeSpan.FromSeconds(1)))
+            incidents.Add(new Incident
+            {
+                Title = "Experiência ruim (score ≤ 30)", Start = a, End = b + ExperienceScore.Window, Kind = "experiência", Severity = Severity.Warning,
+                Impact = $"{n} janela(s) de 5 min com experiência ruim.",
+            });
 
         // 4) testes HTTP/TCP do coletor falhando
         foreach (var (a, b, n) in Clusters(ev.Where(e => e.Label is "Falha no teste HTTP" or "Falha de conexão TCP").Select(e => e.Time).ToList(), TimeSpan.FromMinutes(3)))
@@ -71,22 +72,8 @@ public static class RootCause
                 Impact = $"Pico de {an.Peak:0.#} {an.Unit} (normal: {an.Reference:0.#} {an.Unit}).",
             });
 
-        // o mesmo problema com intervalos curtos entre as rajadas é um incidente só
-        incidents.Sort((x, y) => x.Start.CompareTo(y.Start));
-        var joined = new List<Incident>();
-        foreach (var inc in incidents)
-        {
-            var prev = joined.LastOrDefault(j => j.Kind == inc.Kind && j.Title == inc.Title && inc.Start - j.End <= TimeSpan.FromMinutes(10));
-            if (prev is null || inc.Kind == "túnel") { joined.Add(inc); continue; }
-            prev.End = Max(prev.End, inc.End);
-            prev.Severity = (Severity)Math.Min((int)prev.Severity, (int)inc.Severity);
-            prev.Bursts++;
-            prev.Hits += inc.Hits;
-        }
-        foreach (var j in joined.Where(j => j.Bursts > 1)) j.Impact = $"{j.Hits} falha(s) em {j.Bursts} rajadas entre {j.Start:dd/MM HH:mm} e {j.End:HH:mm}.";
-        incidents = joined;
-
         // mescla incidentes sobrepostos (o de maior prioridade fica com o título)
+        incidents.Sort((x, y) => x.Start.CompareTo(y.Start));
         var merged = new List<Incident>();
         foreach (var inc in incidents.OrderBy(i => i.Start).ThenBy(i => Priority(i)))
         {
@@ -110,8 +97,6 @@ public static class RootCause
             Correlate(r, inc, ev);
             Evidence(r, inc, ev);
         }
-        // sem causa identificável e curto: não ajuda o analista, só polui a lista
-        merged.RemoveAll(i => i.Causes.FirstOrDefault()?.Category == "Indeterminado" && i.Duration < TimeSpan.FromMinutes(2) && !i.InFocusWindow);
         r.Incidents.AddRange(merged.OrderBy(i => i.Severity).ThenByDescending(i => i.Duration).ThenBy(i => i.Start).Take(60));
         r.Incidents.Sort((a, b) => a.Start.CompareTo(b.Start));
     }
@@ -253,7 +238,7 @@ public static class RootCause
             var ssl = r.Findings.Any(f => f.Key == "ssl" && f.Times.Any(t => t >= from && t <= inc.End));
             var p407 = r.Findings.Any(f => f.Key == "p407" && f.Times.Any(t => t >= from && t <= inc.End));
             C(ssl ? "Inspeção SSL de terceiros bloqueando o tenant" : p407 ? "Proxy exigindo autenticação" : "Tenant/POP Netskope inacessível a partir desta rede (firewall/proxy)",
-                "Netskope", 0.6, $"{tenantHits} falha(s) de comunicação com o tenant sem problema local detectado.",
+                "Netskope", r.HasTelemetry ? 0.75 : 0.6, $"{tenantHits} falha(s) de comunicação com o tenant sem problema local detectado.",
                 "Libere TCP 443 para os domínios Netskope sem inspeção SSL (veja o diagnóstico).", ssl ? "ssl" : p407 ? "p407" : "timeout");
         }
 
@@ -285,8 +270,7 @@ public static class RootCause
             if (hits.Count == 0) continue;
             lines.Add(new EvidenceLine(hits[0], "logs", hits.Count == 1 ? f.Title : $"{f.Title} ({hits.Count}x até {hits[^1]:HH:mm:ss})", f.Severity == Severity.Critical ? EventKind.Bad : EventKind.Alert));
         }
-        // só métricas que dizem algo sobre a queda (latência até o POP, RTT e retransmissões do túnel)
-        foreach (var a in r.Anomalies.Where(x => x.Start <= to && x.End >= from && (x.SeriesKey.StartsWith("pop.", StringComparison.Ordinal) || x.SeriesKey.StartsWith("npa.gw.", StringComparison.Ordinal))))
+        foreach (var a in r.Anomalies.Where(x => x.Start <= to && x.End >= from))
             lines.Add(new EvidenceLine(a.Start, "métricas", $"{a.Label}: pico de {a.Peak:0.#} {a.Unit} (normal {a.Reference:0.#} {a.Unit})", a.Critical ? EventKind.Bad : EventKind.Alert));
         inc.Evidence.AddRange(lines.OrderBy(l => l.Time).Take(40));
     }

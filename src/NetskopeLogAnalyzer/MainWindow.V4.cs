@@ -92,9 +92,13 @@ public partial class MainWindow
     private UIElement FocusBlock()
     {
         var r = _result!;
-        var card = new Border { Background = Theme.Soft, CornerRadius = new CornerRadius(14), Padding = new Thickness(16, 12, 16, 12) };
+        var box = new StackPanel { Margin = new Thickness(0, 6, 0, 10) };
+        var card = new Border { Background = Theme.Soft, CornerRadius = new CornerRadius(14), Padding = new Thickness(18, 14, 18, 14), BorderBrush = Theme.Accent, BorderThickness = new Thickness(r.Focus.Count > 0 ? 2 : 0) };
         var sp = new StackPanel();
         card.Child = sp;
+        box.Children.Add(card);
+        sp.Children.Add(T("Foco da análise — o que o usuário relatou", 18, FontWeights.Bold));
+        sp.Children.Add(T("Marque os sintomas, o site e o horário: o app roda as verificações de cada sintoma sobre este pacote e destaca os itens relacionados nas outras abas.", 13, fg: Mute, margin: new Thickness(0, 2, 0, 10)));
 
         var chips = new WrapPanel();
         var local = new List<ToggleButton>();
@@ -140,28 +144,9 @@ public partial class MainWindow
             ShowToast(r.Focus.Count > 0 ? "Foco aplicado." : "Foco removido.");
         };
 
-        var outer = new StackPanel { Margin = new Thickness(0, 14, 0, 4) };
-        if (r.Focus.Count > 0 || r.Domain != null)
-        {
-            outer.Children.Add(T("Relato do usuário", 20, FontWeights.Bold, margin: new Thickness(0, 0, 0, 2)));
-            if (r.Domain is DomainReport d && r.Focus.Count == 0) outer.Children.Add(DomainCard(d));
-            outer.Children.Add(T("Clique em cada sintoma para ver o que foi verificado e os próximos passos.", 13, fg: Mute, margin: new Thickness(0, 0, 0, 6)));
-            foreach (var f in r.Focus)
-            {
-                var ff = f;
-                var exp = Fold($"{f.Symptom.Label}: {f.Verdict}", f.Summary, false, () => FocusCard(ff));
-                if (exp.Header is StackPanel hs && hs.Children[0] is TextBlock tb)
-                    tb.Foreground = f.Verdict.StartsWith("Problema", StringComparison.Ordinal) ? Red : f.Verdict.StartsWith("Possível", StringComparison.Ordinal) ? AmberText : Green;
-                outer.Children.Add(exp);
-            }
-        }
-        var hasFocus = r.Focus.Count > 0 || r.Domain != null;
-        var fold = Fold(hasFocus ? "Alterar o relato" : "Informar o que o usuário relatou",
-            hasFocus ? "Sintomas, site e horário usados acima" : "Marque sintomas, site e horário para checar cada um neste pacote",
-            false, () => card);
-        fold.Margin = new Thickness(0, hasFocus ? 8 : 0, 0, 0);
-        outer.Children.Add(fold);
-        return outer;
+        if (r.Domain is DomainReport d && r.Focus.Count == 0) box.Children.Add(DomainCard(d));
+        foreach (var f in r.Focus) box.Children.Add(FocusCard(f));
+        return box;
     }
 
     private static (Brush Fg, Brush Bg, string Icon) CheckLook(string status) => status switch
@@ -202,15 +187,11 @@ public partial class MainWindow
         }
         if (f.FindingKeys.Count > 0)
         {
-            var first = _result!.Findings.Where(x => f.FindingKeys.Contains(x.Key)).OrderBy(x => x.Severity).FirstOrDefault();
-            if (first != null)
-            {
-                var b = new Button { Content = f.FindingKeys.Count == 1 ? "Ver o item relacionado" : $"Ver os {f.FindingKeys.Count} itens relacionados (marcados com ◎)", Style = (Style)FindResource("Small"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0) };
-                b.Click += (_, _) => ShowFinding(first);
-                sp.Children.Add(b);
-            }
+            var b = new Button { Content = $"Ver os {f.FindingKeys.Count} item(ns) relacionados no Diagnóstico", Style = (Style)FindResource("Small"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0) };
+            b.Click += (_, _) => { _filter = "focus"; RenderFilters(); RenderFindings(); Tabs.SelectedItem = TabFindings; };
+            sp.Children.Add(b);
         }
-        return new Border { Background = Theme.Surface, BorderBrush = LineBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 12, 16, 14), Margin = new Thickness(0, 0, 0, 4), Child = sp };
+        return new Border { Background = Theme.Surface, BorderBrush = LineBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 12, 16, 14), Margin = new Thickness(0, 10, 0, 0), Child = sp };
     }
 
     private UIElement DomainCard(DomainReport d)

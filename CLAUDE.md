@@ -31,8 +31,7 @@ src/NetskopeLogAnalyzer.Core/   motor de análise (net8.0, sem WPF) — tudo tes
   History.cs         histórico local das análises e comparação com o pacote anterior da mesma máquina
   Report.cs          relatório Markdown (também é a saída do CLI)
   InputLimits.cs     limites de entrada, timeout global de regex, SafeText (saneamento)
-  Calibration.cs     janelas de transição (boot, retomada, troca de rede, reinício), canal de controle nunca crítico, falhas esporádicas → informativo
-src/NetskopeLogAnalyzer/        app WPF: MainWindow.Sections.cs (as 8 seções + Table() ordenável), V3 (gráficos, incidente, atualização), V4 (relato), V41 (identificação), V42 (configurações), V5 (máquina), Policies (regras NPA e arquivos de config); Theme.cs; Services/
+src/NetskopeLogAnalyzer/        app WPF (MainWindow.*.cs em partes V3/V4/V41/V42/V5/Policies; Theme.cs; Services/)
 tools/NetskopeLogAnalyzer.Cli/  nla-cli: roda o motor no Linux e imprime o relatório (usado para validar com pacotes reais)
 tests/NetskopeLogAnalyzer.Tests xUnit, dados sintéticos
 installer/                      Inno Setup
@@ -62,10 +61,13 @@ build.ps1                       testes + publish single-file + Setup + portátil
 - Vários pacotes da mesma máquina abertos juntos: arquivos e linhas idênticos contam uma vez.
 - 403 do canal de notificações (longpoll da UI) é ruído; erros HTTP mostram qual requisição falhou.
 - Tenant vem do `nsconfig.json` (`gateway-<tenant>.goskope.com`); nomes tipo `sao1` são POP.
-- Tema escuro com a paleta Netskope (Theme.cs). 5.0: menu lateral (TabControl `NavTabs`, TabStripPlacement Left) com 8 seções: Diagnóstico, Linha do tempo, Private Access, Rede e túnel, Máquina e usuário, Configuração, Pacote, Explorador de logs. Tabelas são DataGrid (Table() em MainWindow.Sections.cs): ordenáveis por valor, copiáveis.
-- **Removidos na 5.0** (não confiáveis a partir dos logs): Experience Score, disponibilidade %, baseline/aba Aplicações, importação de telemetria JSONL, linha do tempo em canvas, porcentagem de confiança (agora alta/média/baixa).
-- **Calibração (5.0)**: falhas logo após boot/retomada/troca de rede/reinício do serviço → informativo (Finding.TransitionCount); canal de controle (timeout, dns, cfgdl, restapi, gslb…) no máximo Atenção e informativo quando < 1/h ativa sem rajada (10 em 10 min) em pacotes com 6 h+; desabilitar pelo usuário não é incidente crítico; npagw vira informativo quando existe npadrops.
+- Tema escuro com a paleta Netskope (Theme.cs). Abas: Resumo, Políticas, Incidentes, Experiência e desempenho, Linha do tempo, Diagnóstico, Dispositivo, Rede, Aplicações, Configuração, Pacote, Explorador.
 - Atualização automática: só hosts do GitHub, nome do Setup validado, SHA-256 conferido antes de executar. A URL do feed tem padrão no código e pode ser trocada pela política `UpdateFeedUrl` (registro).
+
+## Histórico de decisões de interface
+- **5.0.0 foi rejeitada pelo dono** ("ficou péssimo"): menu lateral com 8 seções, linha do tempo em tabela, textos/organização novos e calibração que rebaixava falhas a informativo. A 5.0.1 voltou ao código da 4.5.0.
+  O que ele queria com "melhorar UI/UX" era **ficar mais bonito**, não reorganizar nem esconder informação nem mudar o diagnóstico.
+  Próximas mudanças visuais: mostrar prévia (prints do smoke) e pedir aprovação **antes** de publicar versão.
 
 ## Formato real da política do Private Access (npadebuglog, cliente 142)
 Cada regra é um bloco: linha com horário terminando em `Adding Host|Subnet|Domain Rule`, seguida de linhas SEM horário:

@@ -21,7 +21,7 @@
           <Image Source="icon.png" Width="30" Height="30" Margin="0,0,12,0"/>
           <TextBlock Text="Netskope Log Analyzer" Foreground="White" FontSize="19" FontWeight="Bold" VerticalAlignment="Center"/>
           <TextBlock x:Name="TxtVersion" Foreground="{DynamicResource NightMute}" Margin="10,2,0,0" VerticalAlignment="Center"/>
-          <TextBlock x:Name="TxtFileName" Visibility="Collapsed"/>
+          <TextBlock x:Name="TxtFileName" Foreground="{DynamicResource NightMute}" Margin="18,2,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="420"/>
         </StackPanel>
       </DockPanel>
     </Border>
@@ -104,22 +104,49 @@
         </Grid>
       </ScrollViewer>
 
-      <!-- ======================= resultados: menu lateral + seções ======================= -->
-      <TabControl x:Name="Tabs" Visibility="Collapsed" Style="{StaticResource NavTabs}" TabStripPlacement="Left">
-        <TabItem x:Name="TabDiagnosis" Header="Diagnóstico" Tag="&#xE9D9;">
-          <ScrollViewer x:Name="DiagnosisScroll" Foreground="{DynamicResource Ink}" VerticalScrollBarVisibility="Auto">
-            <StackPanel x:Name="DiagnosisPanel" Margin="8,18,16,28"/>
+      <!-- ======================= resultados ======================= -->
+      <TabControl x:Name="Tabs" Visibility="Collapsed" Background="{DynamicResource Background}" Foreground="{DynamicResource Ink}" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Line}" Padding="0" Margin="16,8,16,0">
+        <TabItem x:Name="TabSummary" Header="Resumo">
+          <ScrollViewer Foreground="{DynamicResource Ink}" VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="SummaryPanel" Margin="8,16,8,24"/>
           </ScrollViewer>
         </TabItem>
 
-        <TabItem x:Name="TabTimeline" Header="Linha do tempo" Tag="&#xE81C;">
+        <TabItem x:Name="TabPolicies" Header="Políticas">
           <ScrollViewer Foreground="{DynamicResource Ink}" VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="8,18,16,28">
-              <StackPanel x:Name="TimelinePanel"/>
-              <TextBlock Text="Erros e alertas ao longo do tempo" FontSize="18" FontWeight="Bold" Margin="0,24,0,4"/>
-              <TextBlock Foreground="{DynamicResource Mute}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,8"
-                         Text="Linhas de erro e de alerta de todos os logs, por intervalo. Picos mostram quando olhar o explorador."/>
-              <Border x:Name="ChartHost" Height="240" SizeChanged="ChartHost_SizeChanged">
+            <StackPanel x:Name="PoliciesPanel" Margin="8,16,8,24"/>
+          </ScrollViewer>
+        </TabItem>
+
+        <TabItem x:Name="TabIncidents" Header="Incidentes">
+          <ScrollViewer Foreground="{DynamicResource Ink}" VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="IncidentsPanel" Margin="8,16,8,24"/>
+          </ScrollViewer>
+        </TabItem>
+
+        <TabItem x:Name="TabPerformance" Header="Experiência e desempenho">
+          <ScrollViewer Foreground="{DynamicResource Ink}" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="8,16,8,24">
+              <StackPanel x:Name="ExperiencePanel"/>
+              <StackPanel x:Name="PerformancePanel" Margin="0,24,0,0"/>
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+
+        <TabItem x:Name="TabTimeline" Header="Linha do tempo">
+          <ScrollViewer Foreground="{DynamicResource Ink}" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="8,16,8,24">
+              <TextBlock Text="Linha do tempo do cliente" FontSize="24" FontWeight="Bold"/>
+              <TextBlock Foreground="{DynamicResource Mute}" Margin="0,6,0,12" TextWrapping="Wrap"
+                         Text="Cada estação é um evento: início/parada do serviço, registro, túnel conectado ou derrubado, mudança de localização. Passe o mouse para ver detalhes."/>
+              <Border Background="{DynamicResource Soft}" CornerRadius="16">
+                <ScrollViewer Foreground="{DynamicResource Ink}" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                  <Canvas x:Name="TimelineCanvas" Height="220"/>
+                </ScrollViewer>
+              </Border>
+              <WrapPanel x:Name="TimelineLegend" Margin="0,10,0,0"/>
+              <TextBlock Text="Erros e alertas ao longo do tempo" FontSize="18" FontWeight="Bold" Margin="0,28,0,8"/>
+              <Border x:Name="ChartHost" Height="260" SizeChanged="ChartHost_SizeChanged">
                 <Canvas x:Name="ChartCanvas" ClipToBounds="True"/>
               </Border>
               <WrapPanel x:Name="ChartLegend" Margin="0,8,0,0"/>
@@ -127,38 +154,106 @@
           </ScrollViewer>
         </TabItem>
 
-        <TabItem x:Name="TabNpa" Header="Private Access" Tag="&#xE72E;">
-          <ScrollViewer Foreground="{DynamicResource Ink}" VerticalScrollBarVisibility="Auto">
-            <StackPanel x:Name="NpaPanel" Margin="8,18,16,28"/>
+        <TabItem x:Name="TabFindings" Header="Diagnóstico">
+          <ScrollViewer Foreground="{DynamicResource Ink}" x:Name="FindingsScroll" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="8,16,8,24">
+              <TextBlock Text="Diagnóstico" FontSize="24" FontWeight="Bold"/>
+              <TextBlock Foreground="{DynamicResource Mute}" Margin="0,6,0,4" TextWrapping="Wrap"
+                         Text="Problemas identificados por padrões conhecidos do Netskope Client. Clique em um item para ver o que significa, como resolver passo a passo (com comandos para o sistema do log), a documentação oficial e exemplos do log."/>
+              <TextBlock Foreground="{DynamicResource Mute}" FontSize="12" Margin="0,0,0,12" TextWrapping="Wrap"
+                         Text="Resoluções baseadas em docs.netskope.com e community.netskope.com. Os links abrem no seu navegador padrão apenas quando você clicar neles."/>
+              <WrapPanel x:Name="FilterPanel"/>
+              <StackPanel x:Name="FindingsPanel" Margin="0,8,0,0"/>
+            </StackPanel>
           </ScrollViewer>
         </TabItem>
 
-        <TabItem x:Name="TabNetwork" Header="Rede e túnel" Tag="&#xE968;">
+        <TabItem x:Name="TabDevice" Header="Dispositivo">
           <ScrollViewer Foreground="{DynamicResource Ink}" VerticalScrollBarVisibility="Auto">
-            <StackPanel x:Name="NetworkPanel" Margin="8,18,16,28"/>
+            <StackPanel x:Name="DevicePanel" Margin="8,16,8,24"/>
           </ScrollViewer>
         </TabItem>
 
-        <TabItem x:Name="TabDevice" Header="Máquina e usuário" Tag="&#xE7F8;">
+        <TabItem x:Name="TabNetwork" Header="Rede">
           <ScrollViewer Foreground="{DynamicResource Ink}" VerticalScrollBarVisibility="Auto">
-            <StackPanel x:Name="DevicePanel" Margin="8,18,16,28"/>
+            <StackPanel x:Name="NetworkPanel" Margin="8,16,8,24"/>
           </ScrollViewer>
         </TabItem>
 
-        <TabItem x:Name="TabConfig" Header="Configuração" Tag="&#xE713;">
+        <TabItem x:Name="TabApps" Header="Aplicações">
           <ScrollViewer Foreground="{DynamicResource Ink}" VerticalScrollBarVisibility="Auto">
-            <StackPanel x:Name="ConfigPanel" Margin="8,18,16,28"/>
+            <StackPanel x:Name="AppsPanel" Margin="8,16,8,24"/>
           </ScrollViewer>
         </TabItem>
 
-        <TabItem x:Name="TabFiles" Header="Pacote" Tag="&#xE8B7;">
+        <TabItem x:Name="TabConfig" Header="Configuração">
           <ScrollViewer Foreground="{DynamicResource Ink}" VerticalScrollBarVisibility="Auto">
-            <StackPanel x:Name="FilesPanel" Margin="8,18,16,28"/>
+            <StackPanel x:Name="ConfigPanel" Margin="8,16,8,24"/>
           </ScrollViewer>
         </TabItem>
 
-        <TabItem x:Name="TabExplorer" Header="Explorador de logs" Tag="&#xE721;">
-          <DockPanel Margin="8,18,16,16" TextElement.Foreground="{DynamicResource Ink}">
+        <TabItem x:Name="TabFiles" Header="Pacote">
+          <Grid Margin="8,16,8,16" TextElement.Foreground="{DynamicResource Ink}">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="2*" MinHeight="120"/>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="3*" MinHeight="160"/>
+            </Grid.RowDefinitions>
+            <StackPanel>
+              <TextBlock Text="Arquivos do pacote" FontSize="24" FontWeight="Bold"/>
+              <TextBlock x:Name="TxtCoverage" Foreground="{DynamicResource Mute}" Margin="0,6,0,10" TextWrapping="Wrap"/>
+            </StackPanel>
+            <Border Grid.Row="1">
+                <DataGrid x:Name="GridFiles">
+                  <DataGrid.Columns>
+                    <DataGridTextColumn Header="Arquivo" Binding="{Binding Name}" Width="*"/>
+                    <DataGridTextColumn Header="Tamanho" Binding="{Binding Size}" Width="90"/>
+                    <DataGridTextColumn Header="Linhas" Binding="{Binding Lines}" Width="80"/>
+                    <DataGridTextColumn Header="Erros" Binding="{Binding Errors}" Width="70"/>
+                    <DataGridTextColumn Header="Alertas" Binding="{Binding Warnings}" Width="70"/>
+                    <DataGridTextColumn Header="Período" Binding="{Binding Period}" Width="260"/>
+                  </DataGrid.Columns>
+                </DataGrid>
+            </Border>
+            <TextBlock Grid.Row="2" x:Name="TxtSkipped" Foreground="{DynamicResource Mute}" FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap"/>
+            <StackPanel Grid.Row="3" Margin="0,18,0,0">
+              <TextBlock x:Name="TxtUncTitle" Text="Mensagens não classificadas" FontSize="20" FontWeight="Bold"/>
+              <TextBlock Foreground="{DynamicResource Mute}" Margin="0,6,0,10" TextWrapping="Wrap"
+                         Text="Erros e alertas que não batem com nenhum padrão conhecido, agrupados (números, IPs e IDs normalizados). Use “Pesquisar” para buscar a mensagem na documentação e na comunidade Netskope."/>
+            </StackPanel>
+            <Border Grid.Row="4">
+                <DataGrid x:Name="GridUnclassified">
+                  <DataGrid.Columns>
+                    <DataGridTextColumn Header="Mensagem" Binding="{Binding Message}" Width="*">
+                      <DataGridTextColumn.ElementStyle>
+                        <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="FontFamily" Value="Consolas"/><Setter Property="FontSize" Value="12"/><Setter Property="Margin" Value="4"/></Style>
+                      </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                    <DataGridTextColumn Header="Nível" Binding="{Binding LevelText}" Width="70"/>
+                    <DataGridTextColumn Header="Qtde" Binding="{Binding Count}" Width="60"/>
+                    <DataGridTextColumn Header="Arquivos" Binding="{Binding Files}" Width="200">
+                      <DataGridTextColumn.ElementStyle>
+                        <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="4"/></Style>
+                      </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                    <DataGridTextColumn Header="Última" Binding="{Binding Last}" Width="110"/>
+                    <DataGridTemplateColumn Header="" Width="110">
+                      <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                          <Button Content="Pesquisar" Style="{StaticResource Small}" Margin="4" Click="SearchUnclassified_Click"/>
+                        </DataTemplate>
+                      </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                  </DataGrid.Columns>
+                </DataGrid>
+            </Border>
+          </Grid>
+        </TabItem>
+
+        <TabItem x:Name="TabExplorer" Header="Explorador">
+          <DockPanel Margin="8,16,8,16" TextElement.Foreground="{DynamicResource Ink}">
             <StackPanel DockPanel.Dock="Top">
               <TextBlock Text="Explorador de logs" FontSize="24" FontWeight="Bold"/>
               <Grid Margin="0,12,0,0">

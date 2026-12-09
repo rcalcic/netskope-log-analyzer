@@ -6,8 +6,6 @@ name: Teste de fumaça da interface (Windows)
 on:
   workflow_dispatch:
   pull_request:
-  push:
-    branches: [ui-preview]
 
 permissions:
   contents: write
@@ -29,7 +27,6 @@ jobs:
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
-          Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public static class W32 { [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, int d, int e); }'
           function Shot($name) {
             $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
             $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
@@ -54,15 +51,7 @@ jobs:
               $t.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
               Start-Sleep 2
               $safe = ($t.Current.Name -replace '[^\w]+', '-').Trim('-').ToLower()
-              Shot ("{0}-{1:00}-{2}" -f $prefix, $n, $safe)
-              # prévia: rola a página da seção com a roda do mouse para mostrar o resto do conteúdo
-              $bnd = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-              [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point ([int]($bnd.Width * 0.62)), ([int]($bnd.Height * 0.55))
-              foreach ($k in 1, 2, 3) {
-                for ($w = 0; $w -lt 12; $w++) { [W32]::mouse_event(0x0800, 0, 0, -120, 0); Start-Sleep -Milliseconds 40 }; Start-Sleep 1
-                Shot ("{0}-{1:00}-{2}-{3}" -f $prefix, $n, $safe, $k)
-              }
-              $n++
+              Shot ("{0}-{1:00}-{2}" -f $prefix, $n, $safe); $n++
             }
             if ($p.HasExited) { throw "[$prefix] o app fechou durante a navegação" }
             Stop-Process -Id $p.Id
@@ -184,15 +173,3 @@ jobs:
           gh release delete smoke-screenshots -y 2>$null
           $files = (Get-ChildItem smoke -File | Where-Object { $_.Extension -in '.png', '.txt', '.jsonl' }).FullName
           if ($files) { gh release create smoke-screenshots @files --draft --title "Resultados do teste de fumaça" --notes "Gerado automaticamente; não é uma versão." }
-
-      - name: Publicar os prints no branch ui-shots (prévia de UI, só dados sintéticos)
-        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/ui-preview'
-        shell: pwsh
-        run: |
-          $d = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/shots"
-          Copy-Item smoke/*.png $d
-          Set-Location $d
-          git init -q -b ui-shots
-          git config user.name "github-actions"; git config user.email "github-actions@users.noreply.github.com"
-          git add -A; git commit -q -m "Prints da interface ($env:GITHUB_SHA)"
-          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ui-shots

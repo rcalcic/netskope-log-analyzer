@@ -141,64 +141,19 @@
       </Setter>
     </Style>
 
-    <!-- Menu lateral das seções de resultado -->
-    <Style x:Key="NavTabs" TargetType="TabControl">
-      <Setter Property="Background" Value="{DynamicResource Background}"/>
-      <Setter Property="BorderThickness" Value="0"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="TabControl">
-            <Grid Background="{TemplateBinding Background}">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="236"/>
-                <ColumnDefinition Width="*"/>
-              </Grid.ColumnDefinitions>
-              <Border Background="{DynamicResource Soft}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
-                <DockPanel>
-                  <ContentPresenter DockPanel.Dock="Top" Content="{TemplateBinding Tag}" Margin="16,18,14,12"/>
-                  <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <TabPanel IsItemsHost="True" Margin="8,0,8,12" KeyboardNavigation.TabIndex="1"/>
-                  </ScrollViewer>
-                </DockPanel>
-              </Border>
-              <ContentPresenter Grid.Column="1" ContentSource="SelectedContent" Margin="16,0,0,0"/>
-            </Grid>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-
     <Style TargetType="TabItem">
-      <Setter Property="Foreground" Value="{DynamicResource Mute}"/>
-      <Setter Property="FontSize" Value="14.5"/>
+      <Setter Property="FontSize" Value="15"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="HorizontalAlignment" Value="Stretch"/>
-      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="TabItem">
-            <Border x:Name="Bd" Padding="10,9" Margin="0,1" CornerRadius="8" Background="Transparent" Cursor="Hand">
-              <DockPanel>
-                <Border x:Name="Bar" DockPanel.Dock="Left" Width="3" CornerRadius="2" Margin="0,0,10,0" Background="Transparent"/>
-                <TextBlock x:Name="Ic" DockPanel.Dock="Left" Text="{TemplateBinding Tag}" FontFamily="Segoe MDL2 Assets" FontSize="16" Margin="0,1,10,0"
-                           VerticalAlignment="Center" Foreground="{DynamicResource Mute}"/>
-                <ContentPresenter x:Name="Cp" ContentSource="Header" VerticalAlignment="Center" TextElement.Foreground="{DynamicResource Mute}"/>
-              </DockPanel>
+            <Border x:Name="Bd" Padding="12,8" Margin="0,0,2,0" BorderThickness="0,0,0,3" BorderBrush="Transparent" Background="Transparent" Cursor="Hand">
+              <ContentPresenter ContentSource="Header" TextElement.Foreground="{DynamicResource Mute}" x:Name="Cp"/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Surface}"/>
-              </Trigger>
               <Trigger Property="IsSelected" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Surface}"/>
-                <Setter TargetName="Bar" Property="Background" Value="{DynamicResource Accent}"/>
+                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>
                 <Setter TargetName="Cp" Property="TextElement.Foreground" Value="{DynamicResource Ink}"/>
-                <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-                <Setter TargetName="Ic" Property="Foreground" Value="{DynamicResource Accent}"/>
-              </Trigger>
-              <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Blue}"/>
-                <Setter TargetName="Bd" Property="BorderThickness" Value="1"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -217,15 +172,8 @@
       <Setter Property="RowBackground" Value="{DynamicResource Surface}"/>
       <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
       <Setter Property="CanUserAddRows" Value="False"/>
-      <Setter Property="SelectionMode" Value="Extended"/>
-      <Setter Property="SelectionUnit" Value="FullRow"/>
-      <Setter Property="ClipboardCopyMode" Value="IncludeHeader"/>
+      <Setter Property="SelectionMode" Value="Single"/>
       <Setter Property="RowHeaderWidth" Value="0"/>
-      <Setter Property="AlternatingRowBackground" Value="{DynamicResource Soft}"/>
-      <Setter Property="CanUserResizeColumns" Value="True"/>
-      <Setter Property="CanUserSortColumns" Value="True"/>
-      <Setter Property="CanUserReorderColumns" Value="False"/>
-      <Setter Property="FontSize" Value="13"/>
     </Style>
     <!-- a moldura padrão do ComboBox do Windows é sempre clara: texto escuro para ficar legível nos dois temas -->
     <Style TargetType="ComboBox">
@@ -238,26 +186,13 @@
       <Setter Property="Background" Value="{DynamicResource Soft}"/>
       <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="Padding" Value="8,7"/>
-      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="Padding" Value="6,5"/>
       <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
       <Setter Property="BorderThickness" Value="0,0,1,1"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="ToolTip" Value="Clique para ordenar"/>
     </Style>
     <Style TargetType="DataGridCell">
       <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
       <Setter Property="BorderThickness" Value="0"/>
-      <Setter Property="Padding" Value="8,6"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="DataGridCell">
-            <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
-              <ContentPresenter VerticalAlignment="Top"/>
-            </Border>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
       <Style.Triggers>
         <Trigger Property="IsSelected" Value="True">
           <Setter Property="Background" Value="{DynamicResource BlueBg}"/>
