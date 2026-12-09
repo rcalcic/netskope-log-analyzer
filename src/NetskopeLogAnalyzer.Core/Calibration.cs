@@ -76,7 +76,56 @@ public static class Calibration
         r.TransitionWindows.Clear();
         r.TransitionWindows.AddRange(w);
         CutInternetStates(r);
-        if (w.Count == 0) return;
+        if (w.Count > 0) Transitions(r, w);
+        Sporadic(r);
+        // as quedas do gateway já estão resumidas (com motivo e tempo de volta) em “Private Access caiu N vezes”
+        if (r.Findings.FirstOrDefault(f => f.Key == "npadrops" && f.Severity <= Severity.Warning) is Finding drops)
+            foreach (var f in r.Findings.Where(f => f.Key == "npagw" && f.Severity <= Severity.Warning))
+            {
+                f.Severity = Severity.Info;
+                f.Meaning = $"Detalhe das quedas resumidas em “{drops.Title}”. " + f.Meaning;
+            }
+        r.Findings.Sort((a, b) => a.Severity != b.Severity ? a.Severity.CompareTo(b.Severity) : b.Count.CompareTo(a.Count));
+    }
+
+    /// <summary>Horas em que a máquina estava ativa (período dos logs menos suspensão/desligamento).</summary>
+    public static double ActiveHours(AnalysisResult r)
+    {
+        if (r.Start is not DateTime a || r.End is not DateTime b || b <= a) return 0;
+        var off = r.InactiveGaps.Sum(g => Math.Max(0, ((g.End > b ? b : g.End) - (g.Start < a ? a : g.Start)).TotalHours));
+        return Math.Max(0, (b - a).TotalHours - off);
+    }
+
+    /// <summary>
+    /// Falhas do canal de controle (configuração, API, DNS, GSLB) raras e sem rajada ao longo de dias de log são o
+    /// cliente repetindo sozinho: viram informativo. Rajada (10+ em 10 min) ou frequência de 1+ por hora ativa mantém atenção.
+    /// </summary>
+    private static void Sporadic(AnalysisResult r)
+    {
+        var hours = ActiveHours(r);
+        if (hours < 6) return; // pacote curto: não dá para dizer que é raro
+        foreach (var f in r.Findings.Where(f => ControlPlaneKeys.Contains(f.Key) && f.Severity == Severity.Warning && f.Times.Count > 0))
+        {
+            var n = f.TransitionCount > 0 ? Math.Max(f.Times.Count, f.Count - f.TransitionCount) : f.Count;
+            var times = f.Times.OrderBy(t => t).ToList();
+            var burst = 0;
+            for (int i = 0, j = 0; i < times.Count; i++)
+            {
+                while (times[i] - times[j] > TimeSpan.FromMinutes(10)) j++;
+                burst = Math.Max(burst, i - j + 1);
+            }
+            var perHour = n / hours;
+            if (perHour >= 1 || burst >= 10) continue;
+            f.Severity = Severity.Info;
+            var perDay = perHour * 24;
+            f.Meaning = $"Esporádico: cerca de {n} vez(es) em {Hours(hours)} de máquina ativa (≈{perDay:0.#} por dia), sem rajadas — o cliente tenta de novo sozinho. Só investigue se coincidir com o horário do problema. " + f.Meaning;
+        }
+    }
+
+    private static string Hours(double h) => h >= 48 ? $"{h / 24:0.#} dias" : $"{h:0} h";
+
+    private static void Transitions(AnalysisResult r, List<(DateTime From, DateTime To)> w)
+    {
         foreach (var f in r.Findings.Where(f => TransientKeys.Contains(f.Key) && f.Severity != Severity.Noise && f.Times.Count > 0))
         {
             var outside = f.Times.Where(t => !InWindow(w, t)).ToList();
@@ -101,7 +150,6 @@ public static class Calibration
             if (sev == Severity.Critical && (outside.Count < 10 || outside.Max() - outside.Min() < TimeSpan.FromMinutes(10))) sev = Severity.Warning;
             f.Severity = sev;
         }
-        r.Findings.Sort((a, b) => a.Severity != b.Severity ? a.Severity.CompareTo(b.Severity) : b.Count.CompareTo(a.Count));
     }
 
     /// <summary>Períodos em que a máquina estava suspensa ou desligada não contam como túnel fora do ar.</summary>

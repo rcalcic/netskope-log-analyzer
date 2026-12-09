@@ -29,6 +29,7 @@ jobs:
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
+          Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public static class W32 { [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, int d, int e); }'
           function Shot($name) {
             $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
             $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
@@ -54,17 +55,12 @@ jobs:
               Start-Sleep 2
               $safe = ($t.Current.Name -replace '[^\w]+', '-').Trim('-').ToLower()
               Shot ("{0}-{1:00}-{2}" -f $prefix, $n, $safe)
-              # prévia: rola a página da seção para mostrar o resto do conteúdo
-              $scCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::IsScrollPatternAvailableProperty, $true)
-              $sc = $null
-              foreach ($e in $win.FindAll([System.Windows.Automation.TreeScope]::Descendants, $scCond)) {
-                $pat = $e.GetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern)
-                if ($pat.Current.VerticallyScrollable -and $e.Current.BoundingRectangle.Width -gt 500) { $sc = $pat; break }
-              }
-              if ($sc) {
-                foreach ($pct in 33, 66, 100) {
-                  try { $sc.SetScrollPercent(-1, $pct); Start-Sleep 1; Shot ("{0}-{1:00}-{2}-{3:000}" -f $prefix, $n, $safe, $pct) } catch { }
-                }
+              # prévia: rola a página da seção com a roda do mouse para mostrar o resto do conteúdo
+              $bnd = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+              [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point ([int]($bnd.Width * 0.62)), ([int]($bnd.Height * 0.55))
+              foreach ($k in 1, 2, 3) {
+                [W32]::mouse_event(0x0800, 0, 0, -1200, 0); Start-Sleep 1
+                Shot ("{0}-{1:00}-{2}-{3}" -f $prefix, $n, $safe, $k)
               }
               $n++
             }
