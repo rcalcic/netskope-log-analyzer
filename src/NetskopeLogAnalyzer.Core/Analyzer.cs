@@ -223,11 +223,6 @@ public sealed class Analyzer
             {
 
                 _id.OnFile(baseName, text);
-                if (TelemetryParser.LooksLikeTelemetry(baseName, text))
-                {
-                    TelemetryParser.Parse(text, baseName, _r);
-                    continue;
-                }
 
                 if (Regex.IsMatch(baseName, @"\.(json|conf|bak)$", RegexOptions.IgnoreCase)) ParseJson(baseName, text);
                 if (NpaPolicyCollector.IsNpaLog(baseName)) _npaPolicy.OnFile(text);
@@ -276,6 +271,8 @@ public sealed class Analyzer
         _tac = new TacInsights(_r, _texts, _json);
         Guard("análises de suporte", _tac.Run);
         Guard("identificação do usuário e da máquina", () => _id.Finish(_r, _json));
+        // SO no cabeçalho: o systeminfo do Windows também serve quando o log não traz o sistema
+        if (_r.Facts.OsName is null && _r.Identity.FirstOrDefault(i => i.Label == "Sistema")?.Value is { Length: > 0 } so) _r.Facts.OsName = so;
         Guard("software da máquina", () => SoftwareCatalog.Detect(_r));
         Guard("política do Private Access", () =>
         {
@@ -989,7 +986,6 @@ public sealed class Analyzer
                 changes.AddRange(stops.Where(t => t > first).Select(t => (t, "Serviço parado")));
                 changes.Sort((a, b) => a.T.CompareTo(b.T));
                 var name = ServiceName(svc);
-                double total = 0, up = 0;
                 for (var k = 0; k < changes.Count; k++)
                 {
                     if (k > 0 && changes[k].State == changes[k - 1].State) continue;
@@ -998,10 +994,7 @@ public sealed class Analyzer
                     var endT = next < changes.Count ? changes[next].T : logEnd;
                     if (endT <= changes[k].T) continue;
                     r.States.Add(new StateInterval(name, changes[k].State, changes[k].T, endT));
-                    total += (endT - changes[k].T).TotalSeconds;
-                    if (changes[k].State == "Conectado") up += (endT - changes[k].T).TotalSeconds;
                 }
-                if (total > 0) r.Availability[name] = Math.Round(100 * up / total, 1);
             }
         }
 
@@ -1010,16 +1003,15 @@ public sealed class Analyzer
         foreach (var f in r.Findings.Where(f => f.SearchQuery.Length == 0)) f.SearchQuery = f.Title;
         r.Findings.Sort((a, b) => a.Severity != b.Severity ? a.Severity.CompareTo(b.Severity) : b.Count.CompareTo(a.Count));
 
-        if (!r.HasTelemetry)
-            r.DataGaps.Add("O pacote de logs da Netskope não traz séries contínuas de CPU, memória, disco, Wi-Fi e perda: os recursos da máquina aparecem só na foto do momento em que o usuário salvou os logs. Desempenho e causa raiz usam os sinais que o próprio cliente registra ao longo do tempo (aba Desempenho).");
         if (_rtt.Count == 0)
             r.DataGaps.Add("Os logs não trazem medições de latência até os POPs (seleção de gateway/GSLB) neste período.");
         if (!r.Snapshots.Any(sn => sn.Processes.Count > 0 || sn.Wifi != null))
             r.DataGaps.Add("O pacote não traz fotos instantâneas de processos ou Wi-Fi (ps aux, tasklist, netsh wlan, nmcli…).");
 
+        r.Events.Sort((a, b) => a.Time.CompareTo(b.Time));
+        Guard("calibração", () => Calibration.Apply(r));
         Guard("recência", () => FocusAnalyzer.ApplyRecency(r, Options));
         Guard("baseline", () => Baseline.Compute(r));
-        Guard("Experience Score", () => ExperienceScore.Compute(r));
         Guard("causa raiz", () => RootCause.Analyze(r));
         if (_tac != null) Guard("desempenho e resumo do caso", _tac.Finish);
         Guard("análise direcionada", () => FocusAnalyzer.Run(r, Options));

@@ -92,13 +92,11 @@ public partial class MainWindow
     private UIElement FocusBlock()
     {
         var r = _result!;
-        var box = new StackPanel { Margin = new Thickness(0, 6, 0, 10) };
-        var card = new Border { Background = Theme.Soft, CornerRadius = new CornerRadius(14), Padding = new Thickness(18, 14, 18, 14), BorderBrush = Theme.Accent, BorderThickness = new Thickness(r.Focus.Count > 0 ? 2 : 0) };
+        var box = new StackPanel();
+        var card = new Border { Background = Theme.Soft, CornerRadius = new CornerRadius(14), Padding = new Thickness(16, 12, 16, 12) };
         var sp = new StackPanel();
         card.Child = sp;
         box.Children.Add(card);
-        sp.Children.Add(T("Foco da análise — o que o usuário relatou", 18, FontWeights.Bold));
-        sp.Children.Add(T("Marque os sintomas, o site e o horário: o app roda as verificações de cada sintoma sobre este pacote e destaca os itens relacionados nas outras abas.", 13, fg: Mute, margin: new Thickness(0, 2, 0, 10)));
 
         var chips = new WrapPanel();
         var local = new List<ToggleButton>();
@@ -146,7 +144,11 @@ public partial class MainWindow
 
         if (r.Domain is DomainReport d && r.Focus.Count == 0) box.Children.Add(DomainCard(d));
         foreach (var f in r.Focus) box.Children.Add(FocusCard(f));
-        return box;
+        var summary = r.Focus.Count == 0 ? "Marque o que o usuário relatou (sintomas, site, horário) para checar cada um neste pacote."
+            : string.Join(" · ", r.Focus.Select(f => $"{f.Symptom.Label}: {f.Verdict}"));
+        var fold = Fold("Relato do usuário", summary, r.Focus.Count > 0 || r.Domain != null, () => box);
+        fold.Margin = new Thickness(0, 14, 0, 4);
+        return fold;
     }
 
     private static (Brush Fg, Brush Bg, string Icon) CheckLook(string status) => status switch
@@ -187,9 +189,13 @@ public partial class MainWindow
         }
         if (f.FindingKeys.Count > 0)
         {
-            var b = new Button { Content = $"Ver os {f.FindingKeys.Count} item(ns) relacionados no Diagnóstico", Style = (Style)FindResource("Small"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0) };
-            b.Click += (_, _) => { _filter = "focus"; RenderFilters(); RenderFindings(); Tabs.SelectedItem = TabFindings; };
-            sp.Children.Add(b);
+            var first = _result!.Findings.Where(x => f.FindingKeys.Contains(x.Key)).OrderBy(x => x.Severity).FirstOrDefault();
+            if (first != null)
+            {
+                var b = new Button { Content = f.FindingKeys.Count == 1 ? "Ver o item relacionado" : $"Ver os {f.FindingKeys.Count} itens relacionados (marcados com ◎)", Style = (Style)FindResource("Small"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0) };
+                b.Click += (_, _) => ShowFinding(first);
+                sp.Children.Add(b);
+            }
         }
         return new Border { Background = Theme.Surface, BorderBrush = LineBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 12, 16, 14), Margin = new Thickness(0, 10, 0, 0), Child = sp };
     }

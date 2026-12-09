@@ -63,7 +63,6 @@ public partial class MainWindow : Window
     private static readonly FontFamily Mono = new("Consolas");
 
     private AnalysisResult? _result;
-    private string _filter = "problems";
     private readonly DispatcherTimer _searchTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(2) };
 
@@ -126,7 +125,7 @@ public partial class MainWindow : Window
         {
             var options = BuildOptions();
             var result = await Task.Run(() => new Analyzer { Options = options }.AnalyzePaths(paths, progress));
-            if (result.Entries.Count == 0 && result.Findings.Count == 0 && !result.HasTelemetry && result.Snapshots.Count == 0)
+            if (result.Entries.Count == 0 && result.Findings.Count == 0 && result.Snapshots.Count == 0)
             {
                 TxtProgress.Text = "Nenhum log do Netskope reconhecido nesses arquivos.";
                 return;
@@ -144,7 +143,7 @@ public partial class MainWindow : Window
                 catch (Exception) { /* histórico é opcional: falha ao gravar não impede a análise */ }
             }
             _result = result;
-            TxtFileName.Text = paths.Length <= 2 ? string.Join(", ", paths.Select(p => IOPath.GetFileName(p.TrimEnd('\\', '/')))) : $"{paths.Length} arquivos" + (result.HasTelemetry ? " (com telemetria)" : "");
+            TxtFileName.Text = paths.Length <= 2 ? string.Join(", ", paths.Select(p => IOPath.GetFileName(p.TrimEnd('\\', '/')))) : $"{paths.Length} arquivos";
             TxtProgress.Text = "";
             RenderAll();
         }
@@ -168,37 +167,17 @@ public partial class MainWindow : Window
         Tabs.Visibility = Visibility.Visible;
         BtnCopyReport.Visibility = Visibility.Visible;
         BtnSaveReport.Visibility = Visibility.Visible;
-        _filter = _result.Findings.Any(f => f.FocusTags.Count > 0) ? "focus" : "problems";
-        RenderSummary();
-        SummaryPanel.Children.Insert(Math.Min(2, SummaryPanel.Children.Count), FocusBlock());
-        SummaryPanel.Children.Insert(Math.Min(2, SummaryPanel.Children.Count), IdentityBlock());
-        if (HistoryBlock() is { } hb) SummaryPanel.Children.Insert(Math.Min(3, SummaryPanel.Children.Count), hb);
-        RenderTimeline();
+        RenderNav();
+        RenderDiagnosis();
+        RenderTimelineSection();
         RenderChart();
-        RenderFilters();
-        RenderFindings();
-        RenderUnclassified();
-        RenderFiles();
+        RenderNpaSection();
+        RenderNetworkSection();
+        RenderMachineSection();
+        RenderConfigSection();
+        RenderFilesSection();
         InitExplorer();
-        RenderIncidents();
-        RenderExperience();
-        RenderDevice();
-        RenderNetwork();
-        RenderApps();
-        RenderPerformance();
-        RenderConfig();
-        RenderPolicies();
-        int prob = _result.Count(Severity.Critical) + _result.Count(Severity.Warning);
-        TabFindings.Header = $"Diagnóstico ({prob})";
-        TabFiles.Header = $"Pacote ({_result.Files.Count})";
-        TxtUncTitle.Text = $"Mensagens não classificadas ({_result.Unclassified.Count})";
-        TxtCoverage.Text = string.Join("  ·  ", new[]
-        {
-            _result.Start is DateTime st && _result.End is DateTime en ? $"Logs de {st:dd/MM HH:mm} a {en:dd/MM HH:mm}" : null,
-            $"{_result.Entries.Count:N0} linhas",
-            _result.Captures.Count > 0 ? $"{_result.Captures.Count} captura(s) de pacotes" : null,
-        }.Where(x => x != null)) + (_result.DataGaps.Count > 0 ? "\n" + string.Join("\n", _result.DataGaps.Select(g => "• " + g)) : "");
-        Tabs.SelectedItem = TabSummary;
+        Tabs.SelectedItem = TabDiagnosis;
     }
 
     private static TextBlock T(string text, double size = 14, FontWeight? weight = null, Brush? fg = null, Thickness? margin = null, bool wrap = true) => new()
@@ -224,108 +203,6 @@ public partial class MainWindow : Window
         Child = new TextBlock { Text = text, FontSize = 12, FontWeight = FontWeights.Bold, Foreground = fg },
     };
 
-    private void RenderSummary()
-    {
-        var r = _result!;
-        var F = r.Facts;
-        SummaryPanel.Children.Clear();
-        int c = r.Count(Severity.Critical), w = r.Count(Severity.Warning);
-        var accent = c > 0 ? Red : w > 0 ? Amber : Green;
-
-        var head = new Border { BorderBrush = accent, BorderThickness = new Thickness(0, 8, 0, 0), Padding = new Thickness(0, 20, 0, 0) };
-        var hs = new StackPanel();
-        hs.Children.Add(T(Report.Verdict(r), 34, FontWeights.Bold));
-        hs.Children.Add(T($"{r.Entries.Count:N0} linhas de log em {r.Files.Count(f => f.Lines > 0)} arquivos, de {Report.Time(r.Start)} a {Report.Time(r.End)}. " +
-                          $"{r.RawErrors:N0} erros e {r.RawWarnings:N0} alertas brutos — a maior parte é ruído conhecido; abaixo estão os que importam.", 15, fg: Mute, margin: new Thickness(0, 8, 0, 0)));
-        head.Child = hs;
-        SummaryPanel.Children.Add(head);
-        SummaryPanel.Children.Add(SummaryKpis());
-
-        var grid = new Grid { Margin = new Thickness(0, 22, 0, 0) };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-        var left = new StackPanel();
-        var counts = new UniformGrid { Columns = 4 };
-        foreach (var s in new[] { Severity.Critical, Severity.Warning, Severity.Info, Severity.Noise })
-        {
-            var tile = new Border { Background = Soft, CornerRadius = new CornerRadius(14), Padding = new Thickness(14), Margin = new Thickness(0, 0, 10, 0), Cursor = Cursors.Hand, ToolTip = "Ver no diagnóstico" };
-            var sp = new StackPanel();
-            sp.Children.Add(T(r.Count(s).ToString(CultureInfo.InvariantCulture), 36, FontWeights.Bold, s == Severity.Warning ? AmberText : SevBar(s)));
-            sp.Children.Add(T(Report.SeverityLabel(s)));
-            tile.Child = sp;
-            var sev = s;
-            tile.MouseLeftButtonUp += (_, _) => { _filter = sev switch { Severity.Critical => "crit", Severity.Warning => "warn", Severity.Info => "info", _ => "noise" }; RenderFilters(); RenderFindings(); Tabs.SelectedItem = TabFindings; };
-            counts.Children.Add(tile);
-        }
-        left.Children.Add(counts);
-
-        var top = r.Findings.Where(f => f.Severity <= Severity.Warning && !f.Historical).Take(6).ToList();
-        if (top.Count > 0)
-        {
-            left.Children.Add(T("Principais pontos", 18, FontWeights.Bold, margin: new Thickness(0, 22, 0, 6)));
-            foreach (var f in top)
-            {
-                var row = new DockPanel { Margin = new Thickness(0, 0, 0, 0), Cursor = Cursors.Hand };
-                var (fg, bg) = SevColors(f.Severity);
-                var pill = Pill(Report.SeverityLabel(f.Severity), fg, bg);
-                DockPanel.SetDock(pill, Dock.Left);
-                row.Children.Add(pill);
-                row.Children.Add(T(f.Title, 15));
-                var wrap = new Border { BorderBrush = LineBrush, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 8, 0, 8), Child = row };
-                var target = f;
-                wrap.MouseLeftButtonUp += (_, _) => ShowFinding(target);
-                left.Children.Add(wrap);
-            }
-        }
-        grid.Children.Add(left);
-
-        var facts = new Grid();
-        Grid.SetColumn(facts, 2);
-        facts.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        facts.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var rows = new List<(string, UIElement)>
-        {
-            ("Internet (SWG)", ServiceElement(1, null)),
-            ("Private Access", ServiceElement(2, F.NpaLast)),
-        };
-        void Add(string label, string? value) { if (!string.IsNullOrWhiteSpace(value)) rows.Add((label, T(value, 14, FontWeights.SemiBold))); }
-        Add("Usuário", r.Identity.FirstOrDefault(i => i.Label == "E-mail registrado no Netskope")?.Value);
-        Add("Login", r.Identity.FirstOrDefault(i => i.Label == "Login no sistema operacional")?.Value);
-        Add("Dispositivo", F.Host);
-        Add("Sistema", F.OsName ?? F.Os);
-        Add("Modelo", F.Model);
-        Add("Versão do cliente", F.Version);
-        Add("Tenant", F.TenantHost != null ? F.TenantHost + ".goskope.com" : null);
-        Add("Tenant ID", F.TenantId);
-        Add("Steering", F.Steering);
-        Add("Perfil de configuração", F.ClientConfig);
-        Add("Localização", F.OnPrem);
-        Add("IP de saída", F.Egress);
-        Add("POP NPA", F.PopNpa);
-        Add("POP SWG", F.PopSwg);
-        Add("Gateway SWG", F.GatewayIp);
-        Add("DNS do sistema", F.Dns);
-        Add("Fail-close", F.FailClose == "true" ? "Ativo" : F.FailClose == "false" ? "Inativo" : null);
-        Add("Usuário pode desabilitar", F.AllowDisable == "true" ? "Sim" : F.AllowDisable == "false" ? "Não" : null);
-        Add("Outras VPNs instaladas", F.InstalledVpnApps);
-        for (var i = 0; i < rows.Count; i++)
-        {
-            facts.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var l = T(rows[i].Item1, 14, fg: Mute, margin: new Thickness(0, 4, 18, 4), wrap: false);
-            Grid.SetRow(l, i);
-            facts.Children.Add(l);
-            var v = rows[i].Item2;
-            if (v is FrameworkElement fe) fe.Margin = new Thickness(0, 4, 0, 4);
-            Grid.SetRow(v, i); Grid.SetColumn(v, 1);
-            facts.Children.Add(v);
-        }
-        grid.Children.Add(facts);
-        SummaryPanel.Children.Add(grid);
-        SummaryPanel.Children.Add(CaseSummaryBlock());
-    }
-
     private UIElement ServiceElement(int svc, string? fallback)
     {
         if (_result!.Facts.Services.TryGetValue(svc, out var st))
@@ -338,14 +215,6 @@ public partial class MainWindow : Window
             return sp;
         }
         return T(fallback ?? "—", 14, FontWeights.SemiBold);
-    }
-
-    private void ShowFinding(Finding f)
-    {
-        _filter = "all";
-        RenderFilters();
-        RenderFindings(f);
-        Tabs.SelectedItem = TabFindings;
     }
 
     // ---------------------------------------------------------------- linha do tempo
@@ -362,51 +231,8 @@ public partial class MainWindow : Window
             sp.Children.Add(T(text, 12, fg: Mute, wrap: false));
             p.Children.Add(sp);
         }
-        TimelineLegend.Children.Clear();
-        Dot(TimelineLegend, Green, "Conectado / registrado"); Dot(TimelineLegend, Red, "Queda / parada");
-        Dot(TimelineLegend, Amber, "Desabilitado / alerta"); Dot(TimelineLegend, Blue, "Informativo");
         ChartLegend.Children.Clear();
         Dot(ChartLegend, Red, "Erros e críticos", true); Dot(ChartLegend, Amber, "Alertas (warn)", true);
-    }
-
-    private void RenderTimeline()
-    {
-        var ev = _result!.Events;
-        var cv = TimelineCanvas;
-        cv.Children.Clear();
-        if (ev.Count == 0)
-        {
-            cv.Width = 600;
-            var t = T("Nenhum evento de estado encontrado nos logs.", 14, fg: Mute);
-            Canvas.SetLeft(t, 20); Canvas.SetTop(t, 20);
-            cv.Children.Add(t);
-            return;
-        }
-        const double gap = 150, y = 110, x0 = 100;
-        cv.Width = x0 * 2 + (ev.Count - 1) * gap;
-        cv.Children.Add(new Line { X1 = 24, X2 = x0 + (ev.Count - 1) * gap + 50, Y1 = y, Y2 = y, Stroke = Ink, StrokeThickness = 10, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round });
-        for (var i = 0; i < ev.Count; i++)
-        {
-            var e = ev[i];
-            var x = x0 + i * gap;
-            if (i > 0 && e.Time.Date != ev[i - 1].Time.Date)
-                cv.Children.Add(new Line { X1 = x - gap / 2, X2 = x - gap / 2, Y1 = y - 28, Y2 = y + 28, Stroke = Mute, StrokeDashArray = new DoubleCollection { 3, 3 } });
-            var tip = $"{e.Label}{(e.Detail.Length > 0 ? " — " + e.Detail : "")}\n{e.Time:dd/MM/yyyy HH:mm:ss}\n{e.File}";
-            var outer = new Ellipse { Width = 28, Height = 28, Fill = White, Stroke = Ink, StrokeThickness = 5, ToolTip = tip };
-            Canvas.SetLeft(outer, x - 14); Canvas.SetTop(outer, y - 14);
-            var inner = new Ellipse { Width = 12, Height = 12, Fill = KindBrush(e.Kind), IsHitTestVisible = false };
-            Canvas.SetLeft(inner, x - 6); Canvas.SetTop(inner, y - 6);
-            cv.Children.Add(outer); cv.Children.Add(inner);
-
-            var up = i % 2 == 0;
-            var det = e.Detail.Contains(" · por ") ? e.Detail[..e.Detail.IndexOf(" · por ", StringComparison.Ordinal)] : e.Detail;
-            var label = new StackPanel { Width = 160, ToolTip = tip };
-            label.Children.Add(new TextBlock { Text = e.Label, FontWeight = FontWeights.Bold, FontSize = 13, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Ink });
-            label.Children.Add(new TextBlock { Text = e.Time.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + (det.Length > 0 ? " · " + det : ""), FontSize = 12, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Mute });
-            Canvas.SetLeft(label, x - 80);
-            Canvas.SetTop(label, up ? y - 70 : y + 26);
-            cv.Children.Add(label);
-        }
     }
 
     private void ChartHost_SizeChanged(object sender, SizeChangedEventArgs e) => RenderChart();
@@ -473,68 +299,10 @@ public partial class MainWindow : Window
 
     // ---------------------------------------------------------------- diagnóstico
 
-    private void RenderFilters()
-    {
-        var r = _result!;
-        FilterPanel.Children.Clear();
-        int c = r.Count(Severity.Critical), w = r.Count(Severity.Warning);
-        var opts = new (string Key, string Label)[]
-        {
-            ("problems", $"Problemas ({c + w})"), ("crit", $"Crítico ({c})"), ("warn", $"Atenção ({w})"),
-            ("info", $"Informativo ({r.Count(Severity.Info)})"), ("noise", $"Ruído conhecido ({r.Count(Severity.Noise)})"), ("all", $"Todos ({r.Findings.Count})"),
-        };
-        var hist = r.Findings.Count(f => f.Historical);
-        if (hist > 0) opts = opts.Take(opts.Length - 1).Append(("hist", $"Histórico ({hist})")).Concat(opts.Skip(opts.Length - 1)).ToArray();
-        var focused = r.Findings.Count(f => f.FocusTags.Count > 0);
-        if (focused > 0) opts = opts.Prepend(("focus", $"◎ Relato do usuário ({focused})")).ToArray();
-        foreach (var (key, label) in opts)
-        {
-            var rb = new RadioButton { Content = label, GroupName = "filter", Style = (Style)FindResource("Filter"), IsChecked = key == _filter };
-            var k = key;
-            rb.Checked += (_, _) => { _filter = k; RenderFindings(); };
-            FilterPanel.Children.Add(rb);
-        }
-    }
-
-    private bool PassesFilter(Finding f) => _filter switch
-    {
-        "problems" => f.Severity <= Severity.Warning && !f.Historical,
-        "crit" => f.Severity == Severity.Critical && !f.Historical,
-        "warn" => f.Severity == Severity.Warning && !f.Historical,
-        "hist" => f.Historical,
-        "info" => f.Severity == Severity.Info,
-        "noise" => f.Severity == Severity.Noise,
-        "focus" => f.FocusTags.Count > 0,
-        _ => true,
-    };
-
-    private void RenderFindings(Finding? focus = null)
-    {
-        FindingsPanel.Children.Clear();
-        // itens ligados ao relato do usuário (sintomas marcados) aparecem primeiro, mantendo a ordem de gravidade
-        var list = _result!.Findings.Where(PassesFilter).OrderBy(f => f.FocusTags.Count > 0 ? 0 : 1).ThenBy(f => f.Historical).ThenBy(f => f.Severity).ThenByDescending(f => f.Count).ToList();
-        if (list.Count == 0)
-        {
-            FindingsPanel.Children.Add(new Border { Background = GreenBg, CornerRadius = new CornerRadius(14), Padding = new Thickness(20), Child = T("Nada nesta categoria.", 15, FontWeights.SemiBold, Green) });
-            return;
-        }
-        FrameworkElement? focusCard = null;
-        for (var i = 0; i < list.Count; i++)
-        {
-            var f = list[i];
-            var open = focus != null ? ReferenceEquals(f, focus) : (i < 2 && f.Severity == Severity.Critical);
-            var card = BuildCard(f, open);
-            if (ReferenceEquals(f, focus)) focusCard = card;
-            FindingsPanel.Children.Add(card);
-        }
-        if (focusCard != null) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => focusCard.BringIntoView());
-        else FindingsScroll.ScrollToTop();
-    }
-
     private FrameworkElement BuildCard(Finding f, bool open)
     {
         var (fg, bg) = SevColors(f.Severity);
-        var outer = new Border { BorderBrush = LineBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Background = White, Margin = new Thickness(0, 0, 0, 12), ClipToBounds = true };
+        var outer = new Border { BorderBrush = LineBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Background = White, Margin = new Thickness(0, 0, 0, 10), ClipToBounds = true, Tag = f };
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -547,27 +315,27 @@ public partial class MainWindow : Window
         outer.Child = grid;
 
         // cabeçalho clicável
-        var header = new Grid { Background = Brushes.Transparent, Cursor = Cursors.Hand, Margin = new Thickness(16, 14, 16, 14) };
+        var header = new Grid { Background = Brushes.Transparent, Cursor = Cursors.Hand, Margin = new Thickness(14, 10, 14, 10) };
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var hl = new StackPanel();
         var tags = new StackPanel { Orientation = Orientation.Horizontal };
         tags.Children.Add(Pill(Report.SeverityLabel(f.Severity), fg, bg));
         if (f.Historical) tags.Children.Add(Pill($"histórico · mais de {Report.RecencyText(_result!.RecencyHours)} antes", Mute, Soft));
-        tags.Children.Add(T(f.Category, 12, fg: Mute, wrap: false));
         foreach (var tag in f.FocusTags.Take(3)) tags.Children.Add(Pill("◎ " + tag, Theme.OnAccent, Theme.Accent));
         hl.Children.Add(tags);
         var titleLine = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Foreground = Ink };
         titleLine.Inlines.Add(new Run(open ? "▾ " : "▸ ") { Foreground = Mute, FontSize = 16 });
-        titleLine.Inlines.Add(new Run(f.Title) { FontSize = 17, FontWeight = FontWeights.Bold });
+        titleLine.Inlines.Add(new Run(f.Title) { FontSize = 15.5, FontWeight = FontWeights.Bold });
         hl.Children.Add(titleLine);
         var meta = new List<string>();
         if (f.First != null) { meta.Add("Primeira: " + Report.Time(f.First)); meta.Add("Última: " + Report.Time(f.Last)); }
-        if (f.Files.Count > 0) meta.Add(string.Join(", ", f.Files));
+        if (f.TransitionCount > 0) meta.Add($"{f.TransitionCount:N0} logo após ligar/trocar de rede (não contam)");
+        if (f.Files.Count > 0) meta.Add(string.Join(", ", f.Files.Take(3)) + (f.Files.Count > 3 ? $" +{f.Files.Count - 3}" : ""));
         if (meta.Count > 0) hl.Children.Add(T(string.Join("    ", meta), 12, fg: Mute, margin: new Thickness(0, 4, 0, 0)));
         header.Children.Add(hl);
         var num = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(16, 0, 0, 0) };
-        num.Children.Add(new TextBlock { Text = f.Count.ToString("N0", CultureInfo.GetCultureInfo("pt-BR")), FontSize = 26, FontWeight = FontWeights.Bold, Foreground = Ink, HorizontalAlignment = HorizontalAlignment.Right });
+        num.Children.Add(new TextBlock { Text = f.Count.ToString("N0", CultureInfo.GetCultureInfo("pt-BR")), FontSize = 22, FontWeight = FontWeights.Bold, Foreground = Ink, HorizontalAlignment = HorizontalAlignment.Right });
         num.Children.Add(T(f.Count == 1 ? "ocorrência" : "ocorrências", 12, fg: Mute, wrap: false));
         Grid.SetColumn(num, 1);
         header.Children.Add(num);
@@ -687,15 +455,6 @@ public partial class MainWindow : Window
 
     // ---------------------------------------------------------------- tabelas
 
-    private void RenderUnclassified()
-    {
-        GridUnclassified.ItemsSource = _result!.Unclassified.Take(200).Select(u => new UnclassifiedRow
-        {
-            Message = u.Key, LevelText = u.Level == LogLevel.Warn ? "alerta" : "erro", Count = u.Count,
-            Files = string.Join(", ", u.Files), Last = Report.Time(u.Last),
-        }).ToList();
-    }
-
     private void SearchUnclassified_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is not UnclassifiedRow row) return;
@@ -712,17 +471,6 @@ public partial class MainWindow : Window
         }
         menu.PlacementTarget = (UIElement)sender;
         menu.IsOpen = true;
-    }
-
-    private void RenderFiles()
-    {
-        static string FmtSize(long b) => b > 1048576 ? (b / 1048576.0).ToString("0.0", CultureInfo.GetCultureInfo("pt-BR")) + " MB" : Math.Ceiling(b / 1024.0) + " KB";
-        GridFiles.ItemsSource = _result!.Files.OrderByDescending(f => f.Lines).Select(f => new FileRow
-        {
-            Name = f.Name, Size = FmtSize(f.Size), Lines = f.Lines, Errors = f.Errors, Warnings = f.Warnings,
-            Period = f.Lines > 0 ? Report.Time(f.First) + " → " + Report.Time(f.Last) : "configuração / texto",
-        }).ToList();
-        TxtSkipped.Text = _result.Skipped.Count > 0 ? "Não analisados (binários ou sensíveis): " + string.Join(", ", _result.Skipped) : "";
     }
 
     // ---------------------------------------------------------------- explorador

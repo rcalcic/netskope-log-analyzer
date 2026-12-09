@@ -19,21 +19,12 @@ public partial class MainWindow
         "resources", "heavyproc", "perfsched", "fltqueue", "conflict", "orphan", "overlap", "sysca", "firefox", "usercert", "hibernate", "sleep", "clockskew",
     };
 
-    private void RenderDeviceV5()
+    private void RenderDeviceV5(StackPanel p)
     {
         var r = _result!;
-        var p = DevicePanel;
-        p.Children.Clear();
-        p.Children.Add(T("Dispositivo", 24, FontWeights.Bold));
-        p.Children.Add(Sub("O que o pacote revela sobre a máquina: identificação, o Netskope instalado, o que estava pesando na hora em que os logs foram salvos e o software que convive com o Netskope. O pacote não mede CPU, memória nem Wi-Fi de forma contínua — os números abaixo são a foto do momento da coleta."));
-
-        string? Id(string label) => r.Identity.FirstOrDefault(i => i.Label == label)?.Value;
-        var lead = string.Join("  ·  ", new[] { Id("Hostname") ?? r.Facts.Host, Id("Sistema") ?? r.Facts.OsName, string.Join(" ", new[] { Id("Fabricante"), Id("Modelo") ?? r.Facts.Model }.Where(x => !string.IsNullOrEmpty(x))) }
-            .Where(x => !string.IsNullOrWhiteSpace(x)));
-        if (lead.Length > 0) p.Children.Add(T(lead, 17, FontWeights.SemiBold, margin: new Thickness(0, 0, 0, 6)));
 
         // ---------- pontos de atenção
-        p.Children.Add(H2("Pontos de atenção na máquina", new Thickness(0, 10, 0, 6)));
+        p.Children.Add(H2("Pontos de atenção na máquina"));
         var issues = r.Findings.Where(f => f.Severity <= Severity.Warning && !f.Historical && (DeviceKeys.Contains(f.Key) || f.Category == "Dispositivo"))
             .OrderBy(f => f.Severity).ToList();
         if (issues.Count == 0)
@@ -49,20 +40,9 @@ public partial class MainWindow
             sp.Children.Add(T(FirstSentences(f.Meaning, 2), 13, fg: Mute, margin: new Thickness(0, 6, 0, 0)));
             var go = new Button { Content = "Ver como resolver", Style = (Style)FindResource("Small"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
             var target = f;
-            go.Click += (_, _) => { _filter = "problems"; RenderFilters(); RenderFindings(target); Tabs.SelectedItem = TabFindings; };
+            go.Click += (_, _) => ShowFinding(target);
             sp.Children.Add(go);
             p.Children.Add(Card(sp, new Thickness(0, 0, 0, 8)));
-        }
-
-        // ---------- identificação + Netskope
-        var machine = r.Identity.Where(i => i.Group == IdentityCollector.Machine).ToList();
-        var ns = r.Identity.Where(i => i.Group == IdentityCollector.Netskope).ToList();
-        if (machine.Count + ns.Count > 0)
-        {
-            var grid = new UniformGrid { Columns = ActualWidth > 1100 && machine.Count > 0 && ns.Count > 0 ? 2 : 1, Margin = new Thickness(0, 18, 0, 0) };
-            if (machine.Count > 0) grid.Children.Add(Card(KeyValues("Máquina", machine), new Thickness(0, 0, 10, 10)));
-            if (ns.Count > 0) grid.Children.Add(Card(KeyValues("Netskope Client nesta máquina", ns), new Thickness(0, 0, 10, 10)));
-            p.Children.Add(grid);
         }
 
         // ---------- recursos na hora da coleta
@@ -116,10 +96,6 @@ public partial class MainWindow
         }
         else if (ps is null)
             p.Children.Add(Notice("O pacote não trouxe a lista de processos, então não dá para ver o que estava rodando na máquina.", AmberText, AmberBg));
-
-        // ---------- discos e uptime vêm na tabela de recursos; nada de séries contínuas aqui.
-        if (r.HasTelemetry)
-            p.Children.Add(Sub("Há telemetria contínua (JSONL) neste pacote: as séries de CPU, memória e Wi-Fi entram no Experience Score, na aba Experiência e desempenho."));
     }
 
     private static string FirstSentences(string text, int n)

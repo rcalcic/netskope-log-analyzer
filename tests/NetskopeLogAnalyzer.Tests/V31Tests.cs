@@ -141,7 +141,6 @@ public class V31Tests
         var f = Assert.Single(r.Findings, x => x.Key == "npadrops");
         Assert.Contains("tenta reconectar", f.Meaning, StringComparison.Ordinal);
         Assert.Contains(r.Findings, x => x.Key == "npareauth" && x.Severity == Severity.Info);
-        Assert.True(r.Availability.TryGetValue("Private Access", out var av) && av < 100 && av > 80);
         Assert.Contains(r.States, s => s.Service == "Private Access" && s.State == "Reautenticando");
         // a reautenticação não vira incidente
         Assert.DoesNotContain(r.Incidents, i => i.Title.Contains("reautentic", StringComparison.OrdinalIgnoreCase));

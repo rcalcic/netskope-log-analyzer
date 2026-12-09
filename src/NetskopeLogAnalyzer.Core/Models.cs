@@ -62,6 +62,9 @@ public sealed class Finding
 
     /// <summary>Última ocorrência mais de 24 h antes da coleta (ou do horário informado): conta como histórico, não como problema atual.</summary>
     public bool Historical { get; set; }
+
+    /// <summary>Ocorrências logo depois de ligar, retomar, trocar de rede ou reiniciar o serviço (esperadas; não contam na gravidade).</summary>
+    public int TransitionCount { get; set; }
 }
 
 public sealed class UnclassifiedGroup
@@ -125,16 +128,17 @@ public sealed class AnalysisResult
     public List<AppUsage> Apps { get; } = new();
     public List<PopStat> Pops { get; } = new();
     public List<StateInterval> States { get; } = new();
-    public Dictionary<string, double> Availability { get; } = new();
     public List<KeyValuePair<DateTime, string>> EgressHistory { get; } = new();
-    public List<ScoreWindow> Scores { get; } = new();
-    public double? Score { get; set; }
     public List<Incident> Incidents { get; } = new();
     public List<Anomaly> Anomalies { get; } = new();
     /// <summary>Informações estáticas do dispositivo (CPU, RAM, SO…), vindas do coletor e de snapshots.</summary>
     public Dictionary<string, string> Device { get; } = new();
-    public bool HasTelemetry { get; set; }
-    public List<string> TelemetrySources { get; } = new();
+    /// <summary>Períodos sem nenhuma linha de log (máquina suspensa, desligada ou sem o serviço).</summary>
+    public List<(DateTime Start, DateTime End)> InactiveGaps { get; } = new();
+    /// <summary>Mudanças de rede detectadas pelo cliente (horários).</summary>
+    public List<DateTime> NetChanges { get; } = new();
+    /// <summary>Janelas de transição (ligar, retomar, trocar de rede, reiniciar o serviço) usadas na calibração.</summary>
+    public List<(DateTime From, DateTime To)> TransitionWindows { get; } = new();
     /// <summary>Avisos sobre dados ausentes (o que não pôde ser medido e por quê).</summary>
     public List<string> DataGaps { get; } = new();
     /// <summary>Quem é o usuário e qual é a máquina (e-mail, login, hostname, série, IDs, interfaces).</summary>
@@ -153,8 +157,6 @@ public sealed class AnalysisResult
     public List<CaptureSummary> Captures { get; } = new();
     /// <summary>Roteiro de perguntas do TAC respondido automaticamente (pergunta → resposta).</summary>
     public List<KeyValuePair<string, string>> CaseSummary { get; } = new();
-    /// <summary>Componentes do score que tiveram dados (ex.: "Rede, Netskope"); vazio = completo.</summary>
-    public string? ScoreMissing { get; set; }
     /// <summary>Fuso horário registrado nos logs do usuário (ex.: −03:00). Os horários exibidos são os da máquina do usuário.</summary>
     public TimeSpan? LogUtcOffset { get; set; }
 

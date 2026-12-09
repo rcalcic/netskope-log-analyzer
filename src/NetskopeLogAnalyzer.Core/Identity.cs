@@ -83,9 +83,9 @@ public sealed class IdentityCollector
 
     private void Install(string t, string src)
     {
-        Set(User, "Login no sistema operacional", Regex.Match(t, @"Login User:\s*(\S+)").Groups[1].Value, src);
-        var sudo = Regex.Match(t, @"SUDO User:\s*(\S+)").Groups[1].Value;
-        var login = Regex.Match(t, @"Login User:\s*(\S+)").Groups[1].Value;
+        Set(User, "Login no sistema operacional", Regex.Match(t, @"Login User:[ \t]*(\S+)").Groups[1].Value, src);
+        var sudo = Regex.Match(t, @"SUDO User:[ \t]*(\S+)").Groups[1].Value;
+        var login = Regex.Match(t, @"Login User:[ \t]*(\S+)").Groups[1].Value;
         if (sudo.Length > 0 && sudo != login) Set(User, "Instalado pelo usuário (sudo)", sudo, src);
         var sess = Regex.Match(t, @"Current login users:\s*\r?\n([\s\S]*?)(?:\r?\n-{5,}|\z)");
         if (sess.Success)
@@ -109,9 +109,9 @@ public sealed class IdentityCollector
                 _ => mode.Groups[1].Value.Trim(),
             }, src);
         }
-        Set(Machine, "Arquitetura", Regex.Match(t, @"Kernel arch:\s*(\S+)").Groups[1].Value, src);
-        Set(Netskope, "Instalação no install.log", Regex.Match(t, @"^Time:\s*(.+)$", RegexOptions.Multiline).Groups[1].Value, src);
-        Email(Regex.Match(t, @"(?i)e-?mail[^:\r\n]*:\s*(\S+@\S+)").Groups[1].Value, src);
+        Set(Machine, "Arquitetura", Regex.Match(t, @"Kernel arch:[ \t]*(\S+)").Groups[1].Value, src);
+        Set(Netskope, "Instalação no install.log", Regex.Match(t, @"^Time:[ \t]*(.+)$", RegexOptions.Multiline).Groups[1].Value, src);
+        Email(Regex.Match(t, @"(?i)e-?mail[^:\r\n]*:[ \t]*(\S+@\S+)").Groups[1].Value, src);
     }
 
     private void LinuxInterfaces(string t, string src)
@@ -142,8 +142,8 @@ public sealed class IdentityCollector
             list.Add($"{Regex.Replace(head, @"^(Ethernet adapter|Wireless LAN adapter|Adaptador Ethernet|Adaptador de Rede sem Fio)\s*", "")}: {ip}" + (mac.Length > 0 ? $" · MAC {mac}" : ""));
         }
         if (list.Count > 0) Set(Network, "Interfaces ativas", string.Join("\n", list.Take(8)), src);
-        Set(Machine, "Hostname", Regex.Match(t, @"(?:Host Name|Nome do host)[ .]*:\s*(\S+)").Groups[1].Value, src);
-        Set(Machine, "Sufixo DNS primário", Regex.Match(t, @"(?:Primary Dns Suffix|Sufixo DNS primário)[ .]*:\s*(\S+)").Groups[1].Value, src);
+        Set(Machine, "Hostname", Regex.Match(t, @"(?:Host Name|Nome do host)[ .]*:[ \t]*(\S+)").Groups[1].Value, src);
+        Set(Machine, "Sufixo DNS primário", Regex.Match(t, @"(?:Primary Dns Suffix|Sufixo DNS primário)[ .]*:[ \t]*(\S+)").Groups[1].Value, src);
     }
 
     private void SystemInfo(string t, string src)
@@ -152,7 +152,8 @@ public sealed class IdentityCollector
         {
             foreach (var l in labels)
             {
-                var m = Regex.Match(t, "^" + Regex.Escape(l) + @":\s*(.+?)\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+                // [ \t] em vez de \s: um valor vazio não pode “pegar” a linha seguinte
+                var m = Regex.Match(t, "^" + Regex.Escape(l) + @":[ \t]*([^\r\n]*?)[ \t]*\r?$", RegexOptions.Multiline | RegexOptions.IgnoreCase);
                 if (m.Success) return m.Groups[1].Value;
             }
             return "";
@@ -176,10 +177,10 @@ public sealed class IdentityCollector
 
     private void MacInfo(string t, string src)
     {
-        var name = Regex.Match(t, @"ProductName:\s*(.+)").Groups[1].Value.Trim();
-        var ver = Regex.Match(t, @"ProductVersion:\s*(.+)").Groups[1].Value.Trim();
+        var name = Regex.Match(t, @"ProductName:[ \t]*(.+)").Groups[1].Value.Trim();
+        var ver = Regex.Match(t, @"ProductVersion:[ \t]*(.+)").Groups[1].Value.Trim();
         if (name.Length > 0) Set(Machine, "Sistema", $"{name} {ver}".Trim(), src);
-        Set(Machine, "Nome do computador", Regex.Match(t, @"ComputerName:\s*(.+)").Groups[1].Value, src);
+        Set(Machine, "Nome do computador", Regex.Match(t, @"ComputerName:[ \t]*(.+)").Groups[1].Value, src);
     }
 
     /// <summary>Linhas de log: só as que carregam identidade (filtro barato antes de qualquer regex).</summary>
@@ -199,7 +200,7 @@ public sealed class IdentityCollector
             else { var u = Regex.Match(msg, @"useremail\s+(\S+@\S+)", RegexOptions.IgnoreCase); if (u.Success) Email(u.Groups[1].Value, file); }
         }
         if (msg.Contains("STA user agent: hostname:", StringComparison.Ordinal))
-            Set(Machine, "Hostname", Regex.Match(msg, @"hostname:\s*(\S+)").Groups[1].Value, file);
+            Set(Machine, "Hostname", Regex.Match(msg, @"hostname:[ \t]*(\S+)").Groups[1].Value, file);
         if (msg.Contains("Output zip file to", StringComparison.Ordinal) || msg.Contains("nsdiag", StringComparison.OrdinalIgnoreCase) && msg.Contains("Users", StringComparison.Ordinal))
         {
             var h = HomeRe.Match(msg);

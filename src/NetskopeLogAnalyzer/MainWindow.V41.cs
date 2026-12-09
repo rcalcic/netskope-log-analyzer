@@ -21,7 +21,7 @@ public partial class MainWindow
         };
         DockPanel.SetDock(copy, Dock.Right);
         head.Children.Add(copy);
-        head.Children.Add(T("Usuário e máquina", 20, FontWeights.Bold));
+        head.Children.Add(T("Identificação", 22, FontWeights.Bold));
         outer.Children.Add(head);
 
         if (r.Identity.Count == 0)
@@ -34,7 +34,7 @@ public partial class MainWindow
         var host = r.Identity.FirstOrDefault(i => i.Label == "Hostname")?.Value;
         var lead = string.Join("  ·  ", new[] { email, login is null ? null : "login " + login, host }.Where(s => !string.IsNullOrEmpty(s)));
         outer.Children.Add(T(lead.Length > 0 ? lead : "Usuário não identificado no pacote", 16, FontWeights.SemiBold, margin: new Thickness(0, 0, 0, 2)));
-        outer.Children.Add(Sub("Tudo o que o pacote revela sobre quem é o usuário e qual é a máquina. Passe o mouse sobre um valor para ver de qual arquivo ele veio."));
+        outer.Children.Add(Sub("Passe o mouse sobre um valor para ver de qual arquivo ele veio."));
 
         var grid = new UniformGrid { Columns = ActualWidth > 1100 ? 2 : 1 };
         foreach (var g in r.Identity.GroupBy(i => i.Group))

@@ -122,4 +122,7 @@ public sealed class Incident
     public TimeSpan Duration => End - Start;
     /// <summary>Acontece perto do horário informado pelo analista.</summary>
     public bool InFocusWindow { get; set; }
+    /// <summary>Rajadas de falhas reunidas neste incidente e total de falhas.</summary>
+    public int Bursts { get; set; } = 1;
+    public int Hits { get; set; }
 }

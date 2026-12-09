@@ -20,7 +20,7 @@ public static class Report
     public static string Verdict(AnalysisResult r)
     {
         int c = r.Count(Severity.Critical), w = r.Count(Severity.Warning);
-        int hc = r.CountHistorical(Severity.Critical);
+        int hc = r.CountHistorical(Severity.Critical) + r.CountHistorical(Severity.Warning);
         if (c > 0) return c == 1 ? "1 problema crítico encontrado" : $"{c} problemas críticos encontrados";
         if (w > 0) return (w == 1 ? "Sem falhas críticas recentes, 1 ponto de atenção" : $"Sem falhas críticas recentes, {w} pontos de atenção");
         if (hc > 0) return "Nenhum problema recente — só falhas antigas no histórico";
@@ -39,10 +39,6 @@ public static class Report
         sb.AppendLine($"Resultado: {Verdict(r)} ({r.Count(Severity.Critical)} crítico(s), {r.Count(Severity.Warning)} de atenção, {r.Count(Severity.Info)} informativo(s), {r.Count(Severity.Noise)} ruído(s) conhecido(s)).");
         var hist = r.Findings.Count(f => f.Historical);
         if (hist > 0) sb.AppendLine($"Histórico: {hist} item(ns) só ocorreram mais de {RecencyText(r.RecencyHours)} antes de {Time(r.ReferenceTime)} e não entram no resultado.");
-        if (r.Score is double sc) sb.AppendLine($"Experience Score: {sc:0}/100 ({ExperienceScore.Band(sc)}) em {r.Scores.Count} janelas de 5 min.");
-        foreach (var (svc, av) in r.Availability) sb.AppendLine($"Disponibilidade {svc}: {av:0.#}% do tempo conectado.");
-        if (!r.HasTelemetry) sb.AppendLine("Observação: o pacote de logs não traz séries contínuas de CPU, memória, disco e Wi-Fi (só a foto do momento da coleta).");
-        if (r.ScoreMissing != null) sb.AppendLine($"Score parcial: sem dados de {r.ScoreMissing}.");
         if (r.LogUtcOffset is TimeSpan tzo) sb.AppendLine($"Horários no fuso da máquina do usuário (UTC{(tzo < TimeSpan.Zero ? "−" : "+")}{tzo.Duration():hh\\:mm}).");
         sb.AppendLine();
 

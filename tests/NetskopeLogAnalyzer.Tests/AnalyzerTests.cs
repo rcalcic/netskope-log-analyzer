@@ -85,11 +85,12 @@ public class AnalyzerTests
     }
 
     [Fact]
-    public void SustainedTimeoutsAreCritical()
+    public void SustainedTimeoutsAreWarningControlPlane()
     {
+        // falha do canal de controle (configuração/status) não derruba a navegação: fica como atenção
         var f = Get(Run(), "timeout");
         Assert.Equal(12, f.Count);
-        Assert.Equal(Severity.Critical, f.Severity);
+        Assert.Equal(Severity.Warning, f.Severity);
         Assert.Contains(f.Steps, s => s.Command != null && s.Command.Contains("addon-acme.goskope.com"));
     }
 
@@ -147,6 +148,6 @@ public class AnalyzerTests
     {
         var md = Report.ToMarkdown(Run());
         Assert.Contains("Como resolver", md);
-        Assert.Contains("problemas críticos", md);
+        Assert.Contains("Resultado:", md);
     }
 }

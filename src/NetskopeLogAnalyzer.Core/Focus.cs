@@ -188,10 +188,20 @@ public static class FocusAnalyzer
         return new(name, st, string.Join(" · ", ms.Take(3).Select(m => $"{m.Name}: {m.Value}")));
     }
 
+    /// <summary>Quedas do túnel com a máquina ativa (sem contar suspensão, desligamento, reinício do serviço e reautenticação).</summary>
     private static FocusCheck Availability(AnalysisResult r, string svc)
     {
-        if (!r.Availability.TryGetValue(svc, out var av)) return new($"Disponibilidade — {svc}", NoData, "Os logs não registram o estado deste túnel no período.");
-        return new($"Disponibilidade — {svc}", av >= 99.5 ? Ok : av >= 97 ? Warn : Prob, $"{av:0.##}% do tempo conectado no período dos logs.");
+        var name = $"Quedas do túnel — {svc}";
+        var all = r.States.Where(s => s.Service == svc).ToList();
+        if (all.Count == 0) return new(name, NoData, "Os logs não registram o estado deste túnel no período.");
+        var down = all.Where(s => s.State is "Desconectado" && s.Duration >= TimeSpan.FromSeconds(30) && !(s.Duration < TimeSpan.FromMinutes(3) && Calibration.InWindow(r.TransitionWindows, s.Start))).ToList();
+        var user = all.Where(s => s.State.Contains("usuário", StringComparison.Ordinal)).ToList();
+        var parts = new List<string>();
+        if (down.Count > 0) parts.Add($"{down.Count} queda(s) com a máquina ativa, somando {TelemetryParser.Fmt(TimeSpan.FromSeconds(down.Sum(d => d.Duration.TotalSeconds)))}; a maior em {Report.Time(down.MaxBy(d => d.Duration)!.Start)} ({TelemetryParser.Fmt(down.Max(d => d.Duration))})");
+        if (user.Count > 0) parts.Add($"desabilitado pelo usuário {user.Count} vez(es)");
+        if (parts.Count == 0) return new(name, Ok, "Sem quedas com a máquina ativa (fora de suspensão, troca de rede e reinício do serviço).");
+        var longest = down.Count > 0 ? down.Max(d => d.Duration) : TimeSpan.Zero;
+        return new(name, longest >= TimeSpan.FromMinutes(5) || down.Count >= 5 ? Prob : Warn, string.Join("; ", parts) + ".");
     }
 
     private static FocusCheck Config(AnalysisResult r, string name, Func<ConfigItem, bool> pred, Func<ConfigItem, string> status)
@@ -215,7 +225,6 @@ public static class FocusAnalyzer
                 Add(res, FromFindings(r, "Estabilidade da rede local", "Sem mudanças de rede em excesso.", "netchurn"));
                 Add(res, FromFindings(r, "DNS", "Sem falhas nem sufixo de pesquisa indevido.", "dns", "dnssuffix"));
                 Add(res, FromFindings(r, "Comunicação com o tenant", "Sem timeouts com o tenant/GSLB.", "timeout", "gslb"));
-                if (r.Score is double sc) res.Checks.Add(new("Experience Score", sc <= 30 ? Prob : sc <= 70 ? Warn : Ok, $"{sc:0}/100 ({ExperienceScore.Band(sc)})" + (r.ScoreMissing != null ? $", parcial (sem {r.ScoreMissing})" : "") + "."));
                 break;
             case "url":
             case "app":
