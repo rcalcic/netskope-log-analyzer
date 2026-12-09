@@ -145,7 +145,15 @@ public partial class MainWindow
         {
             outer.Children.Add(T("Relato do usuário", 20, FontWeights.Bold, margin: new Thickness(0, 0, 0, 2)));
             if (r.Domain is DomainReport d && r.Focus.Count == 0) outer.Children.Add(DomainCard(d));
-            foreach (var f in r.Focus) outer.Children.Add(FocusCard(f));
+            outer.Children.Add(T("Clique em cada sintoma para ver o que foi verificado e os próximos passos.", 13, fg: Mute, margin: new Thickness(0, 0, 0, 6)));
+            foreach (var f in r.Focus)
+            {
+                var ff = f;
+                var exp = Fold($"{f.Symptom.Label}: {f.Verdict}", f.Summary, false, () => FocusCard(ff));
+                if (exp.Header is StackPanel hs && hs.Children[0] is TextBlock tb)
+                    tb.Foreground = f.Verdict.StartsWith("Problema", StringComparison.Ordinal) ? Red : f.Verdict.StartsWith("Possível", StringComparison.Ordinal) ? AmberText : Green;
+                outer.Children.Add(exp);
+            }
         }
         var hasFocus = r.Focus.Count > 0 || r.Domain != null;
         var fold = Fold(hasFocus ? "Alterar o relato" : "Informar o que o usuário relatou",
@@ -202,7 +210,7 @@ public partial class MainWindow
                 sp.Children.Add(b);
             }
         }
-        return new Border { Background = Theme.Surface, BorderBrush = LineBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 12, 16, 14), Margin = new Thickness(0, 10, 0, 0), Child = sp };
+        return new Border { Background = Theme.Surface, BorderBrush = LineBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 12, 16, 14), Margin = new Thickness(0, 0, 0, 4), Child = sp };
     }
 
     private UIElement DomainCard(DomainReport d)

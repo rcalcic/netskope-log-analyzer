@@ -109,7 +109,7 @@ public partial class MainWindow
             var w = widths != null && c < widths.Length && widths[c] > 0 ? new DataGridLength(widths[c]) : new DataGridLength(1, DataGridLengthUnitType.Star);
             grid.Columns.Add(new DataGridTextColumn
             {
-                Header = headers[c], Binding = new Binding("c" + c), SortMemberPath = keys[c] ?? "c" + c, Width = w, MinWidth = w.IsStar ? 150 : 60, ElementStyle = wrap,
+                Header = headers[c], Binding = new Binding("c" + c), SortMemberPath = keys[c] ?? "c" + c, Width = w, MinWidth = w.IsStar ? 120 : 60, ElementStyle = wrap,
             });
         }
         if (rows.Count > 15) { grid.MaxHeight = 540; VirtualizingPanel.SetIsVirtualizing(grid, true); }
